@@ -59,7 +59,7 @@ func (r *doctorReport) add(c doctorCheck) {
 // one invocation shows all the problems.
 func runDoctor(args []string, stdout, stderr io.Writer) int {
 	jsonMode := jsonRequested(args)
-	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	fs := track(flag.NewFlagSet("doctor", flag.ContinueOnError))
 	fs.SetOutput(stderr)
 	resolve := config.RegisterCommon(fs)
 	maxLag := fs.Uint("max-lag", 0, "fail when the index is more than this many ledgers behind; 0 reports lag without failing")

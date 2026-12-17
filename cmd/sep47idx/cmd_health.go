@@ -18,7 +18,7 @@ func init() {
 
 func runHealth(args []string, stdout, stderr io.Writer) int {
 	jsonMode := jsonRequested(args)
-	fs := flag.NewFlagSet("health", flag.ContinueOnError)
+	fs := track(flag.NewFlagSet("health", flag.ContinueOnError))
 	fs.SetOutput(stderr)
 	probeURL := fs.String("url", "http://127.0.0.1:8080/v1/health", "health check URL to probe")
 	timeout := fs.Duration("timeout", 5*time.Second, "HTTP probe timeout")

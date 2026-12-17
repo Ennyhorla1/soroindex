@@ -48,7 +48,7 @@ type exportManifestFile struct {
 
 func runExport(args []string, stdout, stderr io.Writer) int {
 	jsonMode := jsonRequested(args)
-	fs := flag.NewFlagSet("export", flag.ContinueOnError)
+	fs := track(flag.NewFlagSet("export", flag.ContinueOnError))
 	fs.SetOutput(stderr)
 	resolve := config.RegisterCommon(fs)
 	out := fs.String("out", "", "directory to write the CSV bundle into (created if missing)")

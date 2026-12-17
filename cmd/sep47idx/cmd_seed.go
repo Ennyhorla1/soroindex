@@ -27,7 +27,7 @@ func init() {
 // touching the database. Its Found count matches what sync --seed would store.
 func runSeedCheck(args []string, stdout, stderr io.Writer) int {
 	jsonMode := jsonRequested(args)
-	fs := flag.NewFlagSet("seed", flag.ContinueOnError)
+	fs := track(flag.NewFlagSet("seed", flag.ContinueOnError))
 	fs.SetOutput(stderr)
 	resolve := config.RegisterCommon(fs)
 	check := fs.String("check", "", "CSV file to validate against the RPC (required)")

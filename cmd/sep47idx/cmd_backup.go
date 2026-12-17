@@ -31,7 +31,7 @@ func init() {
 //
 // dst must not already exist: SQLite refuses to overwrite an existing file.
 func runBackup(args []string, stdout, stderr io.Writer) int {
-	flags := flag.NewFlagSet("backup", flag.ContinueOnError)
+	flags := track(flag.NewFlagSet("backup", flag.ContinueOnError))
 	flags.SetOutput(stderr)
 	resolve := config.RegisterCommon(flags)
 	out := flags.String("out", "", "destination database path (must not already exist)")

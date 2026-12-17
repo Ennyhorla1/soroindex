@@ -23,7 +23,7 @@ func init() {
 // Neither subcommand makes any change to the database.
 func runMigrate(args []string, stdout, stderr io.Writer) int {
 	jsonMode := jsonRequested(args)
-	fs := flag.NewFlagSet("migrate", flag.ContinueOnError)
+	fs := track(flag.NewFlagSet("migrate", flag.ContinueOnError))
 	fs.SetOutput(stderr)
 	resolve := config.RegisterCommon(fs)
 	status := fs.Bool("status", false, "list all migrations with applied/pending state and checksums")

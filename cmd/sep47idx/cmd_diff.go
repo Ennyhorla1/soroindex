@@ -596,7 +596,7 @@ func verdictText(v *verdictSide) string {
 // is exactly what the index already holds.
 func runDiff(args []string, stdout, stderr io.Writer) int {
 	jsonMode := jsonRequested(args)
-	fs := flag.NewFlagSet("diff", flag.ContinueOnError)
+	fs := track(flag.NewFlagSet("diff", flag.ContinueOnError))
 	fs.SetOutput(stderr)
 	resolve := config.RegisterCommon(fs)
 	fromHash, toHash, err := parseHashPair(fs, args)
