@@ -30,3 +30,32 @@ These come from the golden fixtures in `testdata/wasm`, built from the Rust sour
 | `not_token.wasm` | SEP-41 | `mismatch` 0/10 | A false claim: three unrelated functions |
 | `multi_sep.wasm` | SEP-41, SEP-40 | `mismatch` 1/10 | Two `contractmeta!` lines in separate modules; SEP-47 joins them |
 | `no_meta.wasm` | none | `mismatch` 0/10 | Meta section stripped; spec intact |
+
+### The undeclared gap, step by step
+
+`token_full_legacy.wasm` has all 10 SEP-41 functions, with the older
+`transfer.to: Address`, and no `sep` meta. `inspect` analyzes the file offline,
+with no database or RPC. Captured on 17 December 2026 from the committed fixture;
+`...` marks omitted lines (metadata and the results for the other rule files):
+
+```text
+$ sep47idx inspect testdata/wasm/token_full_legacy.wasm
+b9dee7a76d341dcbc318157673752274f908e290e41735ba8c1305a522e5bcc5: ok (parser 1), local file testdata/wasm/token_full_legacy.wasm, not indexed
+...
+Inferred SEP-41: match (sep41-v0.5.2), 10 functions matched, implements sep41-v0.3.0
+  Extra: mint, upgrade, __constructor
+  Coverage: 10 required OK, 0 optional OK, 3 extra
+...
+```
+
+How to read it:
+
+- There is no `Declared` line, so the Wasm is in no `declared` result. It makes no claim.
+- `Inferred SEP-41: match` puts it in the `inferred` tier: its spec section matches the SEP's rule file.
+- A `match` with nothing declared at all is the **undeclared gap**. It is always labelled inferred and never presented as a claim.
+- `implements sep41-v0.3.0` names the newest SEP version whose types the Wasm matches. It does not change the status.
+
+Once indexed, a live contract running this Wasm is returned by
+`/v1/contracts?implements=41&tier=inferred`, not by the default `declared` query,
+and `sep47idx gap --sep 41` lists it. The match says nothing about how the
+functions behave, and no tier is a security audit.
