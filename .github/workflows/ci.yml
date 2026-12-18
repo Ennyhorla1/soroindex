@@ -59,6 +59,22 @@ jobs:
       - name: verify per-package coverage thresholds
         run: go run ./scripts/check-coverage -profile coverage.out -thresholds scripts/coverage-thresholds.json
 
+  # Issue #51: test-floor runs the offline suite under the declared Go language
+  # floor (go.mod's go directive) with GOTOOLCHAIN=local so it cannot
+  # auto-upgrade to the build pin.  This proves the floor is real.
+  test-floor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.26"
+      - name: go test on declared language floor
+        env:
+          CGO_ENABLED: "1"
+          GOTOOLCHAIN: local
+        run: go test -count=1 ./pkg/sepmeta/... ./internal/store/... ./cmd/sep47idx/...
+
   fuzz-smoke:
     runs-on: ubuntu-latest
     steps:

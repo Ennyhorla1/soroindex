@@ -46,10 +46,13 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 		return readExit("inspect", err, stderr, jsonMode)
 	}
 	lim := limits.Sepmeta()
-	code, err := readWasmFile(path, lim.MaxWasmBytes)
+	// Open the file so InspectAt can use ReadCustomSectionsAt — the whole
+	// module is never loaded into memory; only the custom section payloads are.
+	wasmFile, wasmSize, err := openWasmFile(path, lim.MaxWasmBytes)
 	if err != nil {
 		return readExit("inspect", err, stderr, jsonMode)
 	}
+	defer func() { _ = wasmFile.Close() }()
 	ruleFiles, err := match.LoadRules(rules.FS)
 	if err != nil {
 		return readExit("inspect", err, stderr, jsonMode)
@@ -65,7 +68,7 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 		Claims: claims.Default(lim), Log: slog.New(slog.NewJSONHandler(stderr, nil)), Now: time.Now, Versions: versions.Highest}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	e, err := ix.Inspect(ctx, code)
+	e, err := ix.InspectAt(ctx, wasmFile, wasmSize)
 	if err != nil {
 		return readExit("inspect", err, stderr, jsonMode)
 	}
@@ -87,22 +90,26 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// readWasmFile reads at most limit bytes. A larger file is refused before it
-// is read into memory: the indexer's total Wasm limit would reject it too.
-func readWasmFile(path string, limit int) ([]byte, error) {
+// openWasmFile opens the file at path, checks that it is within limit bytes,
+// and returns the open handle and its size.  The caller is responsible for
+// closing the returned *os.File.  The file is opened read-only; the whole
+// module is never loaded into memory — InspectAt calls ReadCustomSectionsAt
+// on the handle to read only the custom sections.
+func openWasmFile(path string, limit int) (*os.File, int64, error) {
 	f, err := os.Open(path) // #nosec G304 G703 -- the operator names the local file to inspect; it is only read
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	defer func() { _ = f.Close() }() // read-only handle
-	code, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	fi, err := f.Stat()
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+		_ = f.Close()
+		return nil, 0, fmt.Errorf("stat %s: %w", path, err)
 	}
-	if len(code) > limit {
-		return nil, fmt.Errorf("%s: %w: larger than the %d-byte total Wasm limit", path, sepmeta.ErrLimit, limit)
+	if fi.Size() > int64(limit) {
+		_ = f.Close()
+		return nil, 0, fmt.Errorf("%s: %w: larger than the %d-byte total Wasm limit", path, sepmeta.ErrLimit, limit)
 	}
-	return code, nil
+	return f, fi.Size(), nil
 }
 
 func hasRule(files []match.RuleFile, sep int) bool {

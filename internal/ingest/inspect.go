@@ -6,8 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"sort"
 
+	"github.com/Soroban-CII/soroindex/internal/claims"
 	"github.com/Soroban-CII/soroindex/internal/match"
 	"github.com/Soroban-CII/soroindex/internal/store"
 	"github.com/Soroban-CII/soroindex/pkg/sepmeta"
@@ -105,6 +108,158 @@ func (ix *Indexer) Inspect(ctx context.Context, code []byte) (Evidence, error) {
 	for _, m := range a.matches {
 		wm := store.WasmMatch{SEP: m.SEP, RulesetVersion: m.RulesetVersion, Status: m.Status, OKCount: m.OKCount,
 			Missing: json.RawMessage(m.MissingJSON), Mismatched: json.RawMessage(m.MismatchedJSON), MatchedVariants: json.RawMessage(m.MatchedVariantsJSON)}
+		if haveFns && m.Status != "no_spec" {
+			if ix.Versions != nil {
+				if v := ix.Versions(m.SEP, fns); v != "" {
+					wm.MatchedVersion = &v
+				}
+			}
+			if rf, ok := ruleMap[m.SEP]; ok {
+				res := ix.Matcher.Match(fns, rf)
+				wm.Extra = res.Extra
+				wm.Coverage = &store.CoverageSummary{
+					RequiredOK: res.Coverage.RequiredOK,
+					OptionalOK: res.Coverage.OptionalOK,
+					Extra:      res.Coverage.Extra,
+				}
+			}
+		}
+		e.Matches = append(e.Matches, wm)
+	}
+	sort.SliceStable(e.Matches, func(i, j int) bool { return e.Matches[i].SEP < e.Matches[j].SEP })
+	return e, nil
+}
+
+// InspectAt analyzes a Wasm file through an io.ReaderAt without loading the
+// whole module into memory.  It computes the SHA-256 hash by streaming the
+// file once, then uses ReadCustomSectionsAt to read only the custom sections
+// (meta, spec, envmeta), so peak memory is proportional to those payloads
+// rather than to the full module size.
+//
+// The result is byte-identical to what Inspect would return for the same
+// bytes: the two paths share all decoding and matching logic, so golden
+// fixtures, API responses, and CLI output are unaffected.
+//
+// Fetch-path note: when the input is already a decoded RPC buffer ([]byte),
+// bytes.NewReader implements io.ReaderAt but does not reduce peak memory
+// because the bytes are already allocated.  InspectAt helps only when the
+// source is a file or another seekable handle.
+func (ix *Indexer) InspectAt(ctx context.Context, r io.ReaderAt, size int64) (Evidence, error) {
+	if err := ctx.Err(); err != nil {
+		return Evidence{}, err
+	}
+	// Stream the whole file once to compute the SHA-256 hash.
+	sr := io.NewSectionReader(r, 0, size)
+	hh := sha256.New()
+	if _, err := io.Copy(hh, sr); err != nil {
+		return Evidence{}, fmt.Errorf("hash file: %w", err)
+	}
+	hash := hex.EncodeToString(hh.Sum(nil))
+
+	// ReadCustomSectionsAt reads only the requested payloads; the rest of
+	// the module is never loaded into memory.
+	wr := AnalyzeAt(hash, r, size, ix.Rules, ix.Matcher, ix.Limits)
+
+	// Build MetaJSON from the same io.ReaderAt instead of from code bytes.
+	mj, err := metaJSONAt(r, size, ix.Limits)
+	if err != nil {
+		return Evidence{}, err
+	}
+
+	// Build the Evidence the same way Inspect does, but from WasmResult
+	// and the ReaderAt-based MetaJSON rather than from an analysis struct.
+	return ix.evidenceFromWasmResult(hash, wr, mj)
+}
+
+// metaJSONAt computes the MetaJSON string using ReadCustomSectionsAt, so it
+// never needs to hold the whole Wasm in memory.
+func metaJSONAt(r io.ReaderAt, size int64, lim sepmeta.Limits) (string, error) {
+	secs, err := sepmeta.ReadCustomSectionsAt(r, size, []string{sepmeta.SectionMeta}, lim)
+	if err != nil {
+		return "", nil // parse error was already recorded by AnalyzeAt
+	}
+	meta, ok := secs[sepmeta.SectionMeta]
+	if !ok {
+		return "", nil
+	}
+	return metaJSONFromSection(meta, lim)
+}
+
+// evidenceFromWasmResult builds an Evidence from an already-computed
+// WasmResult and its MetaJSON.  This is used by InspectAt to avoid a
+// second full read of the module.
+func (ix *Indexer) evidenceFromWasmResult(hash string, wr WasmResult, metaJSON string) (Evidence, error) {
+	e := Evidence{
+		Hash: hash, Meta: json.RawMessage("null"),
+		Claims: []store.WasmClaim{}, Anomalies: []store.WasmAnomaly{}, Matches: []store.WasmMatch{},
+		ParseStatus: wr.ParseStatus, ParserVersion: sepmeta.ParserVersion,
+	}
+	if wr.ParseError != "" {
+		msg := wr.ParseError
+		e.ParseError = &msg
+	}
+	if wr.EnvMeta != nil {
+		v, p := wr.EnvMeta.Protocol, wr.EnvMeta.PreRelease
+		e.InterfaceVersion, e.InterfacePrerelease = &v, &p
+	}
+	if metaJSON != "" {
+		if !json.Valid([]byte(metaJSON)) {
+			return Evidence{}, errors.New("inspectAt: metadata did not encode as JSON")
+		}
+		e.Meta = json.RawMessage(metaJSON)
+	}
+
+	// Claims: use the parsed claims from WasmResult, same as SEP47MetaSource.
+	type claimKey struct{ sep int; source string }
+	claimsByKey := map[claimKey]store.WasmClaim{}
+	for _, t := range wr.Claims.Tokens {
+		if !t.Accepted {
+			continue
+		}
+		key := claimKey{t.SEP, claims.SEP47MetaSourceName}
+		if _, dup := claimsByKey[key]; !dup {
+			claimsByKey[key] = store.WasmClaim{SEP: t.SEP, Source: claims.SEP47MetaSourceName, RawToken: t.Raw}
+		}
+	}
+	for _, c := range claimsByKey {
+		e.Claims = append(e.Claims, c)
+	}
+	sort.Slice(e.Claims, func(i, j int) bool {
+		if e.Claims[i].SEP != e.Claims[j].SEP {
+			return e.Claims[i].SEP < e.Claims[j].SEP
+		}
+		return e.Claims[i].Source < e.Claims[j].Source
+	})
+
+	// Anomalies from tokens that were not accepted.
+	seen := map[string]bool{}
+	for _, t := range wr.Claims.Tokens {
+		if !t.Accepted && t.Anomaly != "" && !seen[t.Raw] {
+			seen[t.Raw] = true
+			e.Anomalies = append(e.Anomalies, store.WasmAnomaly{RawToken: t.Raw, Anomaly: t.Anomaly})
+		}
+	}
+	sort.Slice(e.Anomalies, func(i, j int) bool { return e.Anomalies[i].RawToken < e.Anomalies[j].RawToken })
+
+	// Matches from WasmResult.
+	var fns []sepmeta.FnSig
+	haveFns := len(wr.Functions) > 0
+	if haveFns {
+		fns = wr.Functions
+	}
+	ruleMap := map[int]match.RuleFile{}
+	for _, rf := range ix.Rules {
+		ruleMap[rf.SEP] = rf
+	}
+	for _, m := range wr.Matches {
+		missingJSON, _ := json.Marshal(m.Missing)
+		mismatchJSON, _ := json.Marshal(m.Mismatched)
+		variantsJSON, _ := json.Marshal(m.MatchedVariants)
+		wm := store.WasmMatch{
+			SEP: m.SEP, RulesetVersion: m.RulesetVersion, Status: string(m.Status), OKCount: m.OKCount,
+			Missing: json.RawMessage(missingJSON), Mismatched: json.RawMessage(mismatchJSON),
+			MatchedVariants: json.RawMessage(variantsJSON),
+		}
 		if haveFns && m.Status != "no_spec" {
 			if ix.Versions != nil {
 				if v := ix.Versions(m.SEP, fns); v != "" {

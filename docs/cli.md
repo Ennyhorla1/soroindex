@@ -235,6 +235,15 @@ sep47idx dev (go1.27.1, darwin/arm64)
 
 ## query
 
+**Empty-result exit code (issue #17).** An empty first page — where the filter
+matches no contracts — exits with code 2 (`not_found`), the same exit status
+used when a single contract or Wasm is absent.  This applies to text, `--json`,
+`--csv`, and `--csv --all` output modes equally, so scripts can branch on `$?`
+rather than parsing output.  A cursor-driven continuation page that is naturally
+empty (pagination exhausted) is not distinguished from a zero-result first page
+at the exit-code level; in practice the store never returns an empty continuation
+page while there are more results.
+
 Read-only current contract queries share the API's AND/OR and tier semantics.
 `--implements` is AND; `--implements-any` is OR. `--tier` defaults to declared.
 `--kind`, `--limit` (1..500, default 50) and `--cursor` match the API. JSON includes
