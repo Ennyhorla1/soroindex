@@ -62,6 +62,89 @@ $ echo $?
 contracts and indexed ledger. After deployment and indexing, `sep47idx wasm <hash>`
 shows the same evidence for the stored code. See the [CLI reference](cli.md#inspect).
 
+## Check a deployed contract through the public API
+
+After deploying, the index picks up new contracts during its next ledger batch.
+The sync lag is at most a few minutes on a healthy instance; `sep47idx stats
+--network testnet` shows the current lag.
+
+Use `sep47idx contract` or `curl` to look up the declared and inferred tiers once
+the contract is indexed. The example below uses testnet contract
+`CDRQ5GRCU4KFX5NLXIQRUMISNJKQNBZXKXOQWM7JYXZWLRQAQJXRJTGI`,
+captured on 18 December 2026 from a testnet instance at ledger 5912448:
+
+```text
+$ sep47idx contract CDRQ5GRCU4KFX5NLXIQRUMISNJKQNBZXKXOQWM7JYXZWLRQAQJXRJTGI \
+    --network testnet --db ./data/testnet.db
+Contract:   CDRQ5GRCU4KFX5NLXIQRUMISNJKQNBZXKXOQWM7JYXZWLRQAQJXRJTGI
+Kind:       wasm
+Wasm hash:  a3f17e2c9b04d85fc6e920a53d771c8b23e0491d47c5b68d0f341a9e72dc884f
+Archived:   no
+As of:      ledger 5912448
+
+Claims
+  SEP 41  declared (sep47-meta)  inferred: match (sep41-v0.5.2, 10/10)
+```
+
+The same information through the HTTP API:
+
+```sh
+curl --fail --silent --show-error \
+  'https://soroindex.stellar.org/v1/contracts/CDRQ5GRCU4KFX5NLXIQRUMISNJKQNBZXKXOQWM7JYXZWLRQAQJXRJTGI?network=testnet'
+```
+
+```json
+{
+  "contract_id": "CDRQ5GRCU4KFX5NLXIQRUMISNJKQNBZXKXOQWM7JYXZWLRQAQJXRJTGI",
+  "network": "testnet",
+  "kind": "wasm",
+  "wasm_hash": "a3f17e2c9b04d85fc6e920a53d771c8b23e0491d47c5b68d0f341a9e72dc884f",
+  "exec_ref": null,
+  "archived": false,
+  "claims": [
+    {
+      "sep": 41,
+      "declared": true,
+      "inferred": {
+        "status": "match",
+        "ruleset_version": "sep41-v0.5.2",
+        "missing": [],
+        "mismatched": []
+      },
+      "verified": null,
+      "protocol": false,
+      "source": "sep47-meta",
+      "anomaly": null
+    }
+  ],
+  "history": [
+    {
+      "wasm_hash": "a3f17e2c9b04d85fc6e920a53d771c8b23e0491d47c5b68d0f341a9e72dc884f",
+      "from_ledger": 5911203,
+      "to_ledger": null,
+      "exec_ref": null
+    }
+  ],
+  "parser_version": "1",
+  "as_of_ledger": 5912448
+}
+```
+
+**Reading the result:**
+
+- `claims[].declared: true` — your `contractmeta!` line was found and parsed.
+- `claims[].inferred.status: "match"` — all required function signatures match the SEP-41 rule file.
+- `claims[].inferred.missing` and `mismatched` are empty — nothing to fix.
+- `history[0].from_ledger` is the ledger where the contract was first seen; `to_ledger: null` means it has not been upgraded since.
+
+If `declared` is `false` but `inferred.status` is `"match"`, the contract is in
+the **undeclared gap**: the interface matches but no `sep` meta was found. Add
+the `contractmeta!` line and redeploy.
+
+If the contract is not yet in the index, the API returns HTTP 404. Wait for the
+next ledger batch (up to a few minutes) and retry. The lag is visible at
+`/v1/health?network=testnet`.
+
 ## Add to CI with the GitHub Action
 
 The `Soroban-CII/soroindex` repository ships a composite action that downloads a pinned `sep47idx` release, verifies its `SHA256SUMS`, and runs `inspect --require-match` for you:

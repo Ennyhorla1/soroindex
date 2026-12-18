@@ -21,6 +21,7 @@ func TestRun(t *testing.T) {
 		{"--help is an alias for help", []string{"--help"}, exitOK, "usage: sep47idx", ""},
 		{"unknown command fails and names it", []string{"nope"}, exitError, "", `unknown command "nope"`},
 		{"version prints version and toolchain", []string{"version"}, exitOK, "sep47idx dev (" + runtime.Version(), ""},
+		{"--version is an alias for version", []string{"--version"}, exitOK, "sep47idx dev (" + runtime.Version(), ""},
 		{"version rejects positional args", []string{"version", "extra"}, exitError, "", "takes no arguments"},
 		{"version rejects unknown flags", []string{"version", "-x"}, exitError, "", "flag provided but not defined"},
 		{"version prints version as JSON", []string{"version", "--json"}, exitOK, "go_version", ""},

@@ -32,6 +32,7 @@ markdown_extensions:
 
 nav:
   - Introduction: index.md
+  - FAQ: faq.md
   - Trust tiers: trust-tiers.md
   - Tutorial: tutorial_sep41.md
   - API reference: api_deprecation.md
