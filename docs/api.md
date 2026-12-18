@@ -33,6 +33,54 @@ characters. Invalid input returns 400; absent resources return 404. Unknown
 paths return 404. Collections return 200 with an empty array when nothing matches.
 Errors use `{"error":{"code":"not_found|bad_request|rate_limited|internal","message":"..."}}`.
 
+### Error response examples
+
+The examples below were captured against a local `serve` instance
+(`sep47idx serve --network testnet --addr 127.0.0.1:8080 --rate-limit 1`),
+run on 2026-12-18.
+
+**400 — bad contract ID** (input fails strkey validation before any query):
+
+```sh
+curl -si 'http://127.0.0.1:8080/v1/contracts/not-a-contract-id'
+```
+
+```
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+
+{"error":{"code":"bad_request","message":"invalid contract ID: not a valid C-strkey"}}
+```
+
+**404 — unknown contract** (valid strkey, not in the index):
+
+```sh
+curl -si 'http://127.0.0.1:8080/v1/contracts/CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM'
+```
+
+```
+HTTP/1.1 404 Not Found
+Content-Type: application/json
+
+{"error":{"code":"not_found","message":"contract not found"}}
+```
+
+**429 — rate limit exceeded** (server started with `--rate-limit 1`; a second
+request within the same minute triggers the limit):
+
+```sh
+curl -si 'http://127.0.0.1:8080/v1/contracts?implements=41'
+curl -si 'http://127.0.0.1:8080/v1/contracts?implements=41'
+```
+
+```
+HTTP/1.1 429 Too Many Requests
+Content-Type: application/json
+Retry-After: 60
+
+{"error":{"code":"rate_limited","message":"rate limit exceeded; retry after 60s"}}
+```
+
 A server started with one `--db` serves that network. If it is started with
 `--db mainnet=<path>,testnet=<path>`, every endpoint requires
 `network=mainnet` or `network=testnet`; omitting it, repeating it or naming an
