@@ -234,6 +234,11 @@ See CONTRIBUTING.md for pinned tooling/checks and docs/cli.md for command flags.
 If a patch raises the language floor or changes public API/schema semantics,
 record the reason and obtain the required operator review before implementation.
 
+## At each release
+
+- Update the supported-versions table in `SECURITY.md`: mark the new release line as
+  supported and demote any lines that are no longer supported.
+
 ## Each Stellar Wave
 
 - Refill the backlog only with demonstrable remaining work. Review
