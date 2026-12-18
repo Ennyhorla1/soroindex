@@ -69,6 +69,18 @@ Use `tier=declared` to query metadata claims separately. The sample may contain 
 
 Details: [source documentation](docs/index.md). The [documentation site](https://soroban-cii.github.io/soroindex/) is built from `docs/` and published by GitHub Pages.
 
+## Shipped rule files
+
+The index ships one rule file per SEP. `go test ./internal/match/` fails when this
+table diverges from the files in `rules/`.
+
+| SEP | Rule file | Ruleset version | Review date |
+| --- | --- | --- | --- |
+| SEP-40 | [rules/sep-0040.json](rules/sep-0040.json) | `sep40-v0.1.0` | 2026-11-21 |
+| SEP-41 | [rules/sep-0041.json](rules/sep-0041.json) | `sep41-v0.5.2` | 2026-10-07 |
+| SEP-50 | [rules/sep-0050.json](rules/sep-0050.json) | `sep50-v0.1.0` | 2026-11-20 |
+| SEP-56 | [rules/sep-0056.json](rules/sep-0056.json) | `sep56-v0.1.2` | 2026-11-21 |
+
 ## Trust tiers
 
 | Tier | Meaning | Networks |
