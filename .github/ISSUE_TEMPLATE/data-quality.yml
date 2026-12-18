@@ -1,0 +1,46 @@
+name: Data quality report
+description: A contract's tiers, SEP claims, or interface matches look wrong.
+labels: ["bug", "data-quality"]
+body:
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network
+      options:
+        - mainnet
+        - testnet
+    validations: {required: true}
+  - type: input
+    id: contract
+    attributes:
+      label: Contract ID
+      description: The C... strkey of the contract whose data looks wrong.
+      placeholder: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"
+    validations: {required: true}
+  - type: input
+    id: expected_tier
+    attributes:
+      label: Expected tier / SEP claim
+      description: "What tier or SEP number do you expect to see? (e.g. declared SEP-41, inferred match)"
+    validations: {required: true}
+  - type: input
+    id: actual_tier
+    attributes:
+      label: Actual tier / SEP claim
+      description: "What does the index currently show? (e.g. no claims, inferred mismatch)"
+    validations: {required: true}
+  - type: textarea
+    id: api_response
+    attributes:
+      label: API response
+      description: |
+        Paste the full JSON from `GET /v1/contracts/{id}` or the output of
+        `sep47idx contract <C...> --json`. This is required so the maintainer
+        can reproduce the discrepancy without guessing.
+      render: json
+    validations: {required: true}
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: "Anything else: a Wasm hash, a ledger number, a known upgrade, or a link."
