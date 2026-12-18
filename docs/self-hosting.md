@@ -294,6 +294,104 @@ WantedBy=multi-user.target
 publish the API. Every flag can be moved into an `Environment=` line using
 its `SEP47IDX_` variable instead.
 
+## Upgrade stream behind a reverse proxy
+
+The upgrade stream (`/v1/events/upgrades`) is a Server-Sent Events (SSE) endpoint.
+Most reverse proxies buffer responses by default, which delays or entirely suppresses
+SSE delivery to clients. The snippets below disable buffering, set long read timeouts,
+and keep the upstream connection alive.
+
+The API server must be accessible from the proxy. Adjust the `upstream` address and
+the `proxy_pass` / `reverse_proxy` directive to match your deployment.
+
+### nginx
+
+```nginx
+upstream soroindex {
+    server 127.0.0.1:8080;
+    keepalive 16;
+}
+
+server {
+    listen 443 ssl;
+    server_name index.example.com;
+
+    # TLS configuration omitted — add your certificate here.
+
+    location /v1/events/upgrades {
+        proxy_pass         http://soroindex;
+        proxy_http_version 1.1;
+        proxy_set_header   Connection "";          # keep-alive to upstream
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+
+        # Disable all buffering so SSE frames reach the client immediately.
+        proxy_buffering    off;
+        proxy_cache        off;
+        proxy_read_timeout 86400s;                 # 24 h; tune to your idle timeout
+        chunked_transfer_encoding on;
+    }
+
+    location / {
+        proxy_pass         http://soroindex;
+        proxy_http_version 1.1;
+        proxy_set_header   Connection "";
+        proxy_set_header   Host $host;
+        proxy_set_header   X-Real-IP $remote_addr;
+        proxy_buffering    on;
+        proxy_read_timeout 30s;
+    }
+}
+```
+
+Key settings for SSE:
+
+- `proxy_buffering off` — nginx delivers bytes to the client as they arrive.
+- `proxy_http_version 1.1` and `Connection ""` — reuses the upstream TCP connection.
+- `proxy_read_timeout 86400s` — prevents nginx from closing an idle SSE connection
+  after the default 60 s. Match this to `SEP47IDX_IDLE_TIMEOUT` or longer.
+
+### Caddy
+
+```caddy
+index.example.com {
+    # TLS is automatic with Caddy; remove this block to use a manual certificate.
+
+    @sse path /v1/events/upgrades
+    handle @sse {
+        reverse_proxy 127.0.0.1:8080 {
+            transport http {
+                # Keep the upstream connection open for the stream duration.
+                keepalive             90s
+                keepalive_idle_conns  8
+                read_buffer           0       # disable read buffering for SSE
+            }
+            # Flush every frame to the client immediately.
+            flush_interval -1
+        }
+    }
+
+    handle {
+        reverse_proxy 127.0.0.1:8080
+    }
+}
+```
+
+Key settings for SSE:
+
+- `flush_interval -1` — Caddy flushes each write immediately instead of buffering.
+- `read_buffer 0` — disables the transport read buffer so frames arrive without delay.
+- `keepalive` and `keepalive_idle_conns` — prevent the upstream connection from being
+  torn down between events.
+
+### Notes
+
+- The API server's own `SEP47IDX_IDLE_TIMEOUT` (default 60 s) closes connections that
+  produce no data for that long. Set it longer than the proxy's read timeout, or use
+  the `--follow` mode which sends SSE keep-alive comments periodically.
+- Clients should implement reconnection with `Last-Event-ID` (see
+  [API reference: upgrade stream](api.md#upgrade-stream-session-capture)).
+
 ## Request logs and metrics
 
 `serve` gives every request an `X-Request-ID` response header (a random value;
