@@ -19,6 +19,8 @@ func TestRun(t *testing.T) {
 		{"no args prints usage to stderr and fails", nil, exitError, "", "usage: sep47idx"},
 		{"help prints usage to stdout and succeeds", []string{"help"}, exitOK, "usage: sep47idx", ""},
 		{"--help is an alias for help", []string{"--help"}, exitOK, "usage: sep47idx", ""},
+		{"help version shows version flags and exits 0", []string{"help", "version"}, exitOK, "", ""},
+		{"help nosuch exits 1 and names the command", []string{"help", "nosuch"}, exitError, "", `unknown command "nosuch"`},
 		{"unknown command fails and names it", []string{"nope"}, exitError, "", `unknown command "nope"`},
 		{"version prints version and toolchain", []string{"version"}, exitOK, "sep47idx dev (" + runtime.Version(), ""},
 		{"version rejects positional args", []string{"version", "extra"}, exitError, "", "takes no arguments"},
