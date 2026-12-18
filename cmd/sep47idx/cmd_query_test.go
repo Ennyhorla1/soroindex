@@ -224,3 +224,116 @@ func (w *cancelCSVWriter) Write(p []byte) (int, error) {
 	w.cancel()
 	return n, err
 }
+
+func TestQueryJSONL(t *testing.T) {
+	db, id, _ := readFixture(t)
+	t.Setenv("SEP47IDX_DB", db)
+	var out, errb bytes.Buffer
+	if code := run([]string{"query", "--tier", "declared", "--jsonl"}, &out, &errb); code != 0 {
+		t.Fatal(code, errb.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("want 1 line, got %d", len(lines))
+	}
+	var c store.ContractSummary
+	if err := json.Unmarshal([]byte(lines[0]), &c); err != nil || c.ID != id {
+		t.Fatal(err, lines[0])
+	}
+	// --jsonl conflicts with --json and --csv
+	for _, args := range [][]string{
+		{"query", "--jsonl", "--csv"},
+		{"query", "--jsonl", "--json"},
+	} {
+		if code := run(args, &bytes.Buffer{}, &bytes.Buffer{}); code != 1 {
+			t.Fatal(args, "expected error")
+		}
+	}
+	// --all without --csv or --jsonl still errors
+	if code := run([]string{"query", "--all"}, &bytes.Buffer{}, &bytes.Buffer{}); code != 1 {
+		t.Fatal("--all without mode accepted")
+	}
+}
+
+func TestQueryJSONLAllPages(t *testing.T) {
+	db, firstID, hash := readFixture(t)
+	ctx := context.Background()
+	s, err := store.Open(ctx, db, store.Options{Passphrase: config.Testnet.Passphrase})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{firstID}
+	for i := 1; i <= 102; i++ {
+		raw := make([]byte, 32)
+		binary.BigEndian.PutUint32(raw, uint32(i+10000))
+		cid, err := strkey.Encode(strkey.VersionByteContract, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, cid)
+		if err := tx.UpsertContract(ctx, store.ContractRow{ID: cid, Kind: "wasm", CurrentWasmHash: hash}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	sort.Strings(ids)
+	t.Setenv("SEP47IDX_DB", db)
+	var out, errb bytes.Buffer
+	args := []string{"query", "--tier", "declared", "--limit", "50", "--jsonl", "--all"}
+	if code := run(args, &out, &errb); code != 0 {
+		t.Fatal(code, errb.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != len(ids) {
+		t.Fatalf("want %d lines, got %d", len(ids), len(lines))
+	}
+	var got []string
+	for _, line := range lines {
+		var c store.ContractSummary
+		if err := json.Unmarshal([]byte(line), &c); err != nil {
+			t.Fatal(err, line)
+		}
+		got = append(got, c.ID)
+	}
+	sort.Strings(got)
+	for i := range ids {
+		if ids[i] != got[i] {
+			t.Fatalf("id mismatch at %d: want %s got %s", i, ids[i], got[i])
+		}
+	}
+}
+
+func TestJSONLExportStopsOnQueryFailure(t *testing.T) {
+	cursor := "next-page"
+	page := store.Page{Tier: "declared", Contracts: []store.ContractSummary{{ID: "first", Kind: "wasm"}}, NextCursor: &cursor}
+	queryError := errors.New("query failed")
+	var out bytes.Buffer
+	calls := 0
+	query := func(_ context.Context, f store.Filter) (store.Page, error) {
+		calls++
+		return store.Page{}, queryError
+	}
+	filter := store.Filter{Limit: 2, Tier: "declared"}
+	err := exportQueryJSONL(context.Background(), &out, page, filter, true, query)
+	if !errors.Is(err, queryError) || calls != 1 || !strings.Contains(err.Error(), cursor) {
+		t.Fatal(err, calls)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 1 {
+		t.Fatal("expected 1 line flushed before error", lines)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	out.Reset()
+	calls = 0
+	if err := exportQueryJSONL(ctx, &out, page, filter, true, query); !errors.Is(err, context.Canceled) || calls != 0 || out.Len() != 0 {
+		t.Fatal(err, calls, out.String())
+	}
+}

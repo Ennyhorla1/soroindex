@@ -39,6 +39,7 @@ GOPROXY=https://proxy.golang.org,direct make test
 | `make build` | Static binary, `CGO_ENABLED=0` | `build` (linux/darwin × amd64/arm64) |
 | `make fixtures` | Rebuilds `testdata/wasm` from Rust sources (needs Rust and stellar-cli) | — |
 | `make docs` | `mkdocs build --strict` | `docs` workflow |
+| `make docs-serve` | Live-preview at http://127.0.0.1:8000 (installs `docs/requirements.txt` via pip) | — |
 | `make bench` | p50/p95 for every API query and the materialized alternative, 1M-claim fixture | — |
 | `make bench-10m` | The same at 10M claims and 1M contracts (about 4 GB of disk, about an hour; see `docs/query-benchmark.md`) | — |
 | `make bench-budget` | `pkg/sepmeta` benchmarks over every fixture; fails if allocs/op or B/op exceeds `pkg/sepmeta/testdata/alloc-budgets.txt` | `bench-budget` (not required) |
@@ -95,6 +96,71 @@ Issues open for [Stellar Wave](https://www.drips.network/wave/stellar) contribut
 Each issue body ends with its complexity and points, for example **Complexity: High (200 points)**.
 
 To take one, comment on the issue and wait for a maintainer to assign it to you; one assignee per issue. Each issue lists acceptance criteria as checkboxes; a pull request should tick all of them, link the issue, and pass CI. Maintainers review Wave pull requests within 48 hours.
+
+## Fuzz crash triage
+
+If CI reports a fuzz crash, or you find one locally, follow these steps.
+
+### 1. Reproduce the crash
+
+Each fuzz target keeps its corpus and any failing inputs under `testdata/fuzz/<FuzzTargetName>/`. A failing input file is a plain text file beginning with `go test fuzz v1`.
+
+```sh
+# Run the exact failing input (replace FuzzDecodeMeta and the filename):
+go test -run=FuzzDecodeMeta/abc123 ./pkg/sepmeta/
+```
+
+If `go test -run` does not reproduce it, run the full fuzz target against the seed corpus:
+
+```sh
+go test -fuzz=FuzzDecodeMeta -fuzztime=30s ./pkg/sepmeta/
+```
+
+### 2. Minimize the input
+
+A smaller input is easier to understand and faster to replay. The `-fuzzminimize` flag does this automatically when Go finds a crash:
+
+```sh
+go test -fuzz=FuzzDecodeMeta -fuzztime=30s -fuzzminimize ./pkg/sepmeta/
+```
+
+You can also minimize manually: open the failing file in `testdata/fuzz/<Target>/`, shorten the byte sequence, and re-run until the crash is gone — the last version that crashes is your minimized input.
+
+### 3. Understand and fix the bug
+
+Read the panic or error output. Common causes:
+
+- An unchecked length reading LEB128 or a fixed-size field (§5.1 in CLAUDE.md).
+- A `nil` dereference after a partial decode.
+- An index out of range when walking XDR entries.
+
+Write the fix in the smallest change that removes the crash. Keep the code path general: fix the class of bug, not just the one input.
+
+### 4. Commit the regression case with the fix
+
+Commit both in the **same commit** so that `git bisect` finds the fix and the regression test together:
+
+```sh
+# After minimizing, the input is already in testdata/fuzz/<Target>/ — verify it:
+go test -run=FuzzDecodeMeta/abc123 ./pkg/sepmeta/
+# Should now pass after your fix.
+
+git add pkg/sepmeta/        # the fix
+git add testdata/fuzz/      # the regression input
+git commit -m "fix(sepmeta): prevent out-of-bounds read on truncated LEB128
+
+Fuzz corpus file testdata/fuzz/FuzzDecodeMeta/abc123 triggered a
+bounds panic when a LEB128 u32 field extended past the end of the
+input slice. Added a remaining-bytes check before each LEB128 read.
+
+Closes #<issue>"
+```
+
+The commit subject uses `fix(<scope>):` and the body names the corpus file, the root cause, and the check that now prevents it.
+
+### 5. Verify CI passes
+
+Push the branch. The `fuzz-smoke` CI job runs every fuzz target for 30 seconds, including all files now in `testdata/fuzz/`. If the regression file was committed correctly it will be picked up as a seed and must not crash.
 
 ## Rule-file pull requests
 

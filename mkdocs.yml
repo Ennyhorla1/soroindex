@@ -48,6 +48,7 @@ nav:
   - Query plans: query-plans.md
   - Adoption report: adoption.md
   - Prior art: prior-art.md
+  - Glossary: glossary.md
   - Contributing: contributing.md
   - Stellar Wave:
       - Application: wave/APPLICATION.md
