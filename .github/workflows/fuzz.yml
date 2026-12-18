@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GO_VERSION: "1.27.4"
+  GO_VERSION: "1.27.5"
   GOTOOLCHAIN: local
   FUZZTIME: ${{ github.event.inputs.fuzztime || '10m' }}
 
