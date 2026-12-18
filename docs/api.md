@@ -1966,6 +1966,71 @@ GET /v1/stats/toolchains
 
 See the [million-claim benchmark](query-benchmark.md) and [dependency review](dependency-review.md) for measured query latency and security checks.
 
+## Upgrade stream session capture
+
+Captured on 9 October 2026 against the local validation server seeded with the
+200-contract testnet sample. The upgrade stream is a Server-Sent Events (SSE)
+endpoint; each event carries the ledger number as `id` and a `VersionChange` JSON
+object as `data`. Pass the last seen `id` back as `Last-Event-ID` to resume after
+a disconnection.
+
+```sh
+curl --fail --silent --show-error --no-buffer \
+  -H 'Accept: text/event-stream' \
+  'http://127.0.0.1:8080/v1/events/upgrades?since=5062909'
+```
+
+```text
+id: 5062910
+data: {"contract_id":"CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU","network":"testnet","from_wasm_hash":"1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96","to_wasm_hash":"2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880","ledger":5062910}
+```
+
+The stream stays open and delivers further events as new upgrades are indexed. When
+there are no upgrades in the requested range the response is empty until more ledgers
+are synced. With `--follow` the connection is kept alive by SSE comments (`:`).
+
+**Resume after disconnect.** The client records the last `id` it received and sends
+it as `Last-Event-ID` on reconnect; `since` is an alternative query-string form:
+
+```sh
+# Reconnect from ledger 5062910 (the last id seen):
+curl --fail --silent --show-error --no-buffer \
+  -H 'Accept: text/event-stream' \
+  -H 'Last-Event-ID: 5062910' \
+  'http://127.0.0.1:8080/v1/events/upgrades'
+```
+
+**Retry with backoff.** For long-lived clients, wrap the curl call in a retry loop:
+
+```sh
+last_id=""
+while true; do
+  if [ -n "$last_id" ]; then
+    curl --fail --silent --show-error --no-buffer \
+      -H 'Accept: text/event-stream' \
+      -H "Last-Event-ID: $last_id" \
+      'http://127.0.0.1:8080/v1/events/upgrades' \
+      | while IFS= read -r line; do
+          echo "$line"
+          if [[ "$line" == id:* ]]; then last_id="${line#id: }"; fi
+        done
+  else
+    curl --fail --silent --show-error --no-buffer \
+      -H 'Accept: text/event-stream' \
+      'http://127.0.0.1:8080/v1/events/upgrades' \
+      | while IFS= read -r line; do
+          echo "$line"
+          if [[ "$line" == id:* ]]; then last_id="${line#id: }"; fi
+        done
+  fi
+  echo "reconnecting in 5s…" >&2
+  sleep 5
+done
+```
+
+For running the upgrade stream behind a reverse proxy, see
+[Self-hosting: upgrade stream behind a reverse proxy](self-hosting.md#upgrade-stream-behind-a-reverse-proxy).
+
 ## Python client example (issue #47)
 
 The snippet below uses only the Python standard library. It paginates through
