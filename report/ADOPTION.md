@@ -257,7 +257,7 @@ Run: 2026-10-07T06:37:37Z, latest ledger 5066292. Parser version 1; rules sep41-
 | --- | ---: | ---: |
 | Declares any SEP | 0 / 479 (0.00%) | 0 / 1775 (0.00%) |
 
-95% Wilson interval for the by-contract rate: 0.00% to 0.22%. The interval covers sampling error only; the sample is drawn by activity (see Method), which it does not correct for.
+95% Wilson interval for the by-contract rate: 0.00% to 0.22%. 95% Wilson interval for the by-hash rate: 0.00% to 0.80%. The interval covers sampling error only; the sample is drawn by activity (see Method), which it does not correct for.
 
 Factory deployments make many contracts share one hash, so the two columns can differ a lot.
 

@@ -70,8 +70,12 @@ func runContract(args []string, stdout, stderr io.Writer) int {
 		if err := s.AnnotateContract(ctx, &d, versions.Highest); err != nil {
 			return err
 		}
+		out, err := newContractOutput(ctx, s, d)
+		if err != nil {
+			return err
+		}
 		if cfg.JSON {
-			return jsonOutput(stdout, d)
+			return jsonOutput(stdout, out)
 		}
 		hash := "no Wasm"
 		if d.WasmHash != nil {
@@ -85,9 +89,56 @@ func runContract(args []string, stdout, stderr io.Writer) int {
 				return err
 			}
 		}
+		if err = printLifetime(stdout, out); err != nil {
+			return err
+		}
 		return printClaims(stdout, d.Claims)
 	})
 	return readExit("contract", err, stderr, jsonMode)
+}
+
+// contractOutput is the contract detail plus the archival TTL and the
+// provenance of the current version. Unknown values are JSON null, never a
+// zero: live_until_ledger is null until a TTL has been observed, and the
+// provenance fields are null for seeded rows and ledger-upgrade entries.
+type contractOutput struct {
+	store.ContractDetail
+	LiveUntilLedger      *uint32 `json:"live_until_ledger"`
+	CreatedTxHash        *string `json:"created_tx_hash"`
+	CreatedSourceAccount *string `json:"created_source_account"`
+}
+
+func newContractOutput(ctx context.Context, s *store.Store, d store.ContractDetail) (contractOutput, error) {
+	out := contractOutput{ContractDetail: d}
+	var err error
+	if out.LiveUntilLedger, err = s.LiveUntil(ctx, d.ContractID); err != nil {
+		return out, err
+	}
+	for i := len(d.History) - 1; i >= 0; i-- {
+		if d.History[i].ToLedger == nil {
+			out.CreatedTxHash = d.History[i].CreatedTxHash
+			out.CreatedSourceAccount = d.History[i].CreatedSourceAccount
+			break
+		}
+	}
+	return out, nil
+}
+
+// printLifetime prints the TTL and provenance, saying "unknown" rather than
+// leaving a line out when the index never recorded the value.
+func printLifetime(out io.Writer, c contractOutput) error {
+	ttl, tx, src := "unknown (TTL not observed)", "unknown", "unknown"
+	if c.LiveUntilLedger != nil {
+		ttl = fmt.Sprint(*c.LiveUntilLedger)
+	}
+	if c.CreatedTxHash != nil {
+		tx = *c.CreatedTxHash
+	}
+	if c.CreatedSourceAccount != nil {
+		src = *c.CreatedSourceAccount
+	}
+	_, err := fmt.Fprintf(out, "Live until ledger: %s\nCreated by transaction: %s\nCreated by source account: %s\n", ttl, tx, src)
+	return err
 }
 
 func printClaims(out io.Writer, claims []store.ClaimDetail) error {

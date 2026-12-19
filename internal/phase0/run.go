@@ -158,6 +158,8 @@ func finish(ctx context.Context, c ingest.RPC, census Census, population []strin
 		s.Sample = st
 		w := Wilson(s.DeclaresAny.ByContract.N, s.DeclaresAny.ByContract.Of)
 		s.DeclaresAny.Wilson95 = &w
+		h := Wilson(s.DeclaresAny.ByHash.N, s.DeclaresAny.ByHash.Of)
+		s.DeclaresAny.Wilson95ByHash = &h
 	}
 	if census.Network == "mainnet" {
 		s.Decision = Decide(s.DeclaresAny.ByHash.Pct)

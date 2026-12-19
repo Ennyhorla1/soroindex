@@ -128,6 +128,9 @@ type Summary struct {
 		ByHash     Rate      `json:"by_hash"`
 		ByContract Rate      `json:"by_contract"`
 		Wilson95   *Interval `json:"wilson95_by_contract,omitempty"` // sample networks only
+		// Wilson95ByHash is the same interval for the by-hash rate. Summaries
+		// written before it existed lack it; rendering then omits the line.
+		Wilson95ByHash *Interval `json:"wilson95_by_hash,omitempty"` // sample networks only
 	} `json:"declares_any"`
 	WithSpec  Rate           `json:"with_spec_by_hash"`
 	PerSEP    []SEPCount     `json:"per_sep"`

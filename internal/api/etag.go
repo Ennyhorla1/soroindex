@@ -18,7 +18,7 @@ import (
 // be tagged from the index position alone.
 func etagEligible(path string) bool {
 	switch path {
-	case "/v1/health", "/v1/events/upgrades":
+	case "/v1/health", "/v1/networks", "/v1/events/upgrades":
 		return false
 	}
 	return path == "/contracts" || strings.HasPrefix(path, "/v1/")

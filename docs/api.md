@@ -52,6 +52,7 @@ not passed to handlers that otherwise reject query parameters.
 | `/v1/stats` | Stored adoption, undeclared gap, anomaly token counts, archival, last indexed ledger and its protocol (`last_protocol`). Takes only `network`. |
 | `/v1/stats/toolchains` | Rust, soroban-sdk and Stellar CLI versions from stored meta, with declaration and SEP-41 match rates per version. Takes only `network`. |
 | `/v1/health` | Network, stored last ledger, fresh RPC tip, lag, and `last_protocol`. Takes only `network`. |
+| `/v1/networks` | Every network the server serves: `network`, `passphrase`, `last_ledger` (0 before the first sync batch) and `parser_version`, sorted by name. Takes no query parameters, needs no `network`, reads only the stores (not the RPC) and is not tagged. |
 | `/v1/events/upgrades` | Server-Sent Events stream of contract version upgrades. Query: `since` (ledger number, optional) to replay from that ledger. `Last-Event-ID` header also supported for resume. Events have `id=<ledger>` and `data=<VersionChange JSON>`. Connection limits and idle timeouts follow server settings. Takes only `network`. |
 
 Pages default to 50 rows, at most 500. Pass `next_cursor` back unchanged with the
@@ -108,7 +109,7 @@ Modified` with no body. A weak form (`W/"..."`), a list of tags and `*` also mat
 (the weak comparison RFC 9110 requires for `If-None-Match`); a stale, unquoted or
 malformed value gets a normal `200`.
 
-Error responses carry no `ETag`. `/v1/health` (it reports the live RPC tip) and
+Error responses carry no `ETag`. `/v1/health` (it reports the live RPC tip), `/v1/networks` and
 `/v1/events/upgrades` (a stream) are not tagged.
 
 Captured from the test fixture server (`/v1/seps`, last ledger 100), not from

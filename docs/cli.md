@@ -184,6 +184,8 @@ sep47idx gap --sep 41 --limit 100 --json
 sep47idx gap --sep 41 --limit 100 --cursor '<next_cursor>' --json
 ```
 
+`--csv` and `--markdown` print the same page as a spreadsheet or issue-ready table. They are mutually exclusive with each other, with `--json` and with `--outreach`. CSV has the header `sep,tier,ruleset_version,parser_version,contract_id,wasm_hash,ok_count`, and every row repeats `tier` (always `inferred`) and the ruleset version, so a row copied alone still says it is inferred. Markdown opens with a heading that says `inferred`, names the ruleset and parser version, and repeats both in each table row. `next cursor: ...` still goes to stderr.
+
 `--outreach` returns the same gap grouped by Wasm hash instead of by contract: the contracts running each hash, the exact `contractmeta!(key = "sep", val = "41")` line to add, and the reviewed pull-request body from `internal/outreach/pr_template.md`, as Markdown or `--json`. Groups are ordered by contract count, largest first. `--limit` becomes the maximum number of hashes (1..500), and `--cursor` is rejected because the whole gap is grouped in one read. Every label says inferred: no group is a declaration and no row names a project.
 
 ```text
@@ -302,6 +304,15 @@ versions; the ordinary detail includes version ranges and current claims.
 Unresolved references and never-run verification results remain null.
 A verified pass means the suite's checks passed; it is not a security audit.
 Missing contracts exit 2; malformed IDs exit 1.
+
+The detail also shows when the instance entry is archived and where the
+contract came from. Human output prints `Live until ledger`, `Created by
+transaction` and `Created by source account`; `--json` adds `live_until_ledger`,
+`created_tx_hash` and `created_source_account` at the top level. The
+provenance is that of the current version. A value the index never recorded
+(a TTL not yet observed, a seeded contract, an entry created by a ledger
+upgrade) prints `unknown` and is `null` in JSON, never zero or empty. `--history`
+output is unchanged.
 
 ```text
 $ /workspace/scratch/stage-g/sep47idx contract CAEWTQQW3RGKV67IK2K64BNXRFUYTPNIDKSTGZULV3E3JQMQQECTBRCR --db /workspace/scratch/stage-g/testnet.db --json

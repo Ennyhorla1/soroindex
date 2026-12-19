@@ -50,6 +50,11 @@
       "low_pct": 0,
       "high_pct": 0.21595284962836822
     }
+,
+    "wilson95_by_hash": {
+      "low_pct": 0,
+      "high_pct": 0.7955942370973311
+    }
   },
   "with_spec_by_hash": {
     "n": 479,

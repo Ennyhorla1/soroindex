@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -57,6 +58,8 @@ func runGap(args []string, stdout, stderr io.Writer) int {
 	limit := flags.Int("limit", 50, "page size, 1..500 (with --outreach: maximum Wasm hashes)")
 	cursor := flags.String("cursor", "", "opaque continuation cursor")
 	outreachMode := flags.Bool("outreach", false, "group the gap by Wasm hash with a contractmeta! line and pull-request body")
+	csvMode := flags.Bool("csv", false, "print CSV: a header row, then one row per contract with the inferred label and ruleset version")
+	markdownMode := flags.Bool("markdown", false, "print a Markdown table with the inferred label and ruleset version")
 	if err := parse(flags, args); err != nil {
 		return readExit("gap", err, stderr, jsonMode)
 	}
@@ -66,6 +69,12 @@ func runGap(args []string, stdout, stderr io.Writer) int {
 	}
 	if flags.NArg() != 0 || *sep < 1 || *sep > 999999 || *limit < 1 || *limit > 500 {
 		return fail(stderr, jsonMode, "gap", clierr.Newf("bad_request", "unexpected argument, invalid SEP or limit (want 1..500)"))
+	}
+	if formats := countTrue(*csvMode, *markdownMode, cfg.JSON); formats > 1 {
+		return fail(stderr, jsonMode, "gap", clierr.Newf("bad_request", "--csv, --markdown and --json are mutually exclusive"))
+	}
+	if *outreachMode && (*csvMode || *markdownMode) {
+		return fail(stderr, jsonMode, "gap", clierr.Newf("bad_request", "--outreach already prints Markdown or --json; it does not combine with --csv or --markdown"))
 	}
 	if *outreachMode && *cursor != "" {
 		return fail(stderr, jsonMode, "gap", clierr.Newf("bad_request", "--outreach groups the whole gap and does not page; --limit caps the number of Wasm hashes"))
@@ -110,6 +119,21 @@ func runGap(args []string, stdout, stderr io.Writer) int {
 		}
 		if _, err := fmt.Fprintln(stdout, string(b)); err != nil {
 			return fail(stderr, jsonMode, "gap", err)
+		}
+		return exitOK
+	}
+	if *csvMode || *markdownMode {
+		var werr error
+		if *csvMode {
+			werr = writeGapCSV(stdout, *sep, ruleset, rows)
+		} else {
+			werr = writeGapMarkdown(stdout, *sep, ruleset, rows)
+		}
+		if werr == nil && page.NextCursor != nil {
+			_, werr = fmt.Fprintf(stderr, "next cursor: %s\n", *page.NextCursor)
+		}
+		if werr != nil {
+			return fail(stderr, jsonMode, "gap", werr)
 		}
 		return exitOK
 	}
@@ -158,4 +182,53 @@ func runGapOutreach(ctx context.Context, st *store.Store, sep int, ruleset strin
 		return fail(stderr, jsonMode, "gap", err)
 	}
 	return exitOK
+}
+
+func countTrue(values ...bool) int {
+	n := 0
+	for _, v := range values {
+		if v {
+			n++
+		}
+	}
+	return n
+}
+
+// gapTier is the label every gap format carries: these contracts declare
+// nothing, so what is known about them is inferred (CLAUDE.md §5.6).
+const gapTier = "inferred"
+
+// writeGapCSV prints one header row and one row per contract. Every row
+// repeats the tier label and ruleset version, so a row pasted alone still
+// says it is inferred and which rules produced it.
+func writeGapCSV(out io.Writer, sep int, ruleset string, rows []store.GapRow) error {
+	w := csv.NewWriter(out)
+	if err := w.Write([]string{"sep", "tier", "ruleset_version", "parser_version", "contract_id", "wasm_hash", "ok_count"}); err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if err := w.Write([]string{fmt.Sprint(sep), gapTier, ruleset, sepmeta.ParserVersion, r.ContractID, r.WasmHash, fmt.Sprint(r.OKCount)}); err != nil {
+			return err
+		}
+	}
+	w.Flush()
+	return w.Error()
+}
+
+// writeGapMarkdown prints a heading that names the gap as inferred, the
+// ruleset and parser versions, and a table of contracts.
+func writeGapMarkdown(out io.Writer, sep int, ruleset string, rows []store.GapRow) error {
+	if _, err := fmt.Fprintf(out, "## Undeclared gap for SEP-%d (%s)\n\nInferred: interface matches `%s`, no SEP declared. Parser `%s`. %d contracts.\n\n",
+		sep, gapTier, ruleset, sepmeta.ParserVersion, len(rows)); err != nil {
+		return err
+	}
+	if _, err := io.WriteString(out, "| Contract | Wasm hash | OK checks | Tier | Ruleset |\n| --- | --- | ---: | --- | --- |\n"); err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if _, err := fmt.Fprintf(out, "| `%s` | `%s` | %d | %s | `%s` |\n", r.ContractID, r.WasmHash, r.OKCount, gapTier, ruleset); err != nil {
+			return err
+		}
+	}
+	return nil
 }

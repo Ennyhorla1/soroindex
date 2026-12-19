@@ -282,3 +282,44 @@ func TestGapCLIErrorsAndEmptyPage(t *testing.T) {
 		t.Fatal(page, err)
 	}
 }
+
+func TestGapCSVAndMarkdownGolden(t *testing.T) {
+	db, ids, hash := gapFixture(t, 1)
+	t.Setenv("SEP47IDX_DB", db)
+	cases := []struct {
+		flag, want string
+	}{
+		{"--csv", fmt.Sprintf("sep,tier,ruleset_version,parser_version,contract_id,wasm_hash,ok_count\n41,inferred,sep41-v0.5.2,%s,%s,%s,10\n", sepmeta.ParserVersion, ids[0], hash)},
+		{"--markdown", fmt.Sprintf("## Undeclared gap for SEP-41 (inferred)\n\nInferred: interface matches `sep41-v0.5.2`, no SEP declared. Parser `%s`. 1 contracts.\n\n| Contract | Wasm hash | OK checks | Tier | Ruleset |\n| --- | --- | ---: | --- | --- |\n| `%s` | `%s` | 10 | inferred | `sep41-v0.5.2` |\n", sepmeta.ParserVersion, ids[0], hash)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.flag+" prints the golden output with the inferred label and ruleset", func(t *testing.T) {
+			var out, stderr bytes.Buffer
+			if code := run([]string{"gap", tc.flag}, &out, &stderr); code != 0 || stderr.Len() != 0 {
+				t.Fatal(code, stderr.String())
+			}
+			if out.String() != tc.want {
+				t.Fatalf("got %q, want %q", out.String(), tc.want)
+			}
+		})
+	}
+}
+
+func TestGapFormatFlagsConflict(t *testing.T) {
+	db, _, _ := gapFixture(t, 1)
+	t.Setenv("SEP47IDX_DB", db)
+	for _, args := range [][]string{
+		{"gap", "--csv", "--markdown"},
+		{"gap", "--csv", "--json"},
+		{"gap", "--markdown", "--json"},
+		{"gap", "--csv", "--outreach"},
+		{"gap", "--markdown", "--outreach"},
+	} {
+		t.Run(strings.Join(args, " ")+" is rejected", func(t *testing.T) {
+			var out, stderr bytes.Buffer
+			if code := run(args, &out, &stderr); code == 0 || out.Len() != 0 {
+				t.Fatalf("code %d, stdout %q", code, out.String())
+			}
+		})
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -504,6 +505,9 @@ func TestRunTestnetSample(t *testing.T) {
 	if s.DeclaresAny.ByContract != rate(3, 5) || s.DeclaresAny.Wilson95 == nil {
 		t.Fatalf("declares = %+v", s.DeclaresAny)
 	}
+	if h := s.DeclaresAny.Wilson95ByHash; h == nil || *h != Wilson(s.DeclaresAny.ByHash.N, s.DeclaresAny.ByHash.Of) {
+		t.Fatalf("by-hash interval = %+v for %+v", h, s.DeclaresAny.ByHash)
+	}
 	if s.Decision != "" {
 		t.Fatalf("testnet must not carry the mainnet decision row: %q", s.Decision)
 	}
@@ -588,4 +592,32 @@ func TestVerifyMatchesSeededStore(t *testing.T) {
 		t.Fatalf("phase0 and store disagree:\n%s", out.String())
 	}
 	t.Logf("\n%s", out.String())
+}
+
+func TestWilsonByHashRendering(t *testing.T) {
+	var s Summary
+	s.Network = "testnet"
+	s.DeclaresAny.ByHash = rate(0, 479)
+	s.DeclaresAny.ByContract = rate(0, 1775)
+	c, h := Wilson(0, 1775), Wilson(0, 479)
+	s.DeclaresAny.Wilson95 = &c
+	s.DeclaresAny.Wilson95ByHash = &h
+	got := RenderAdoption([]Summary{s})
+	for _, want := range []string{
+		"95% Wilson interval for the by-contract rate: 0.00% to 0.22%.",
+		"95% Wilson interval for the by-hash rate: 0.00% to 0.80%.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("ADOPTION.md lacks %q", want)
+		}
+	}
+	b, err := json.Marshal(s.DeclaresAny)
+	if err != nil || !strings.Contains(string(b), `"wilson95_by_hash":{"low_pct":0,"high_pct":0.795`) {
+		t.Errorf("summary JSON lacks the by-hash interval: %s (%v)", b, err)
+	}
+	// A summary written before the field existed still renders, without the line.
+	s.DeclaresAny.Wilson95ByHash = nil
+	if old := RenderAdoption([]Summary{s}); strings.Contains(old, "by-hash rate:") || !strings.Contains(old, "by-contract rate:") {
+		t.Errorf("legacy summary rendered wrongly")
+	}
 }

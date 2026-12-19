@@ -70,6 +70,9 @@ func RenderAdoption(sums []Summary) string {
 		p("| Declares any SEP | %s | %s |\n", fmtRate(s.DeclaresAny.ByHash), fmtRate(s.DeclaresAny.ByContract))
 		if s.DeclaresAny.Wilson95 != nil {
 			p("\n95%% Wilson interval for the by-contract rate: %.2f%% to %.2f%%. ", s.DeclaresAny.Wilson95.Low, s.DeclaresAny.Wilson95.High)
+			if h := s.DeclaresAny.Wilson95ByHash; h != nil {
+				p("95%% Wilson interval for the by-hash rate: %.2f%% to %.2f%%. ", h.Low, h.High)
+			}
 			p("The interval covers sampling error only; the sample is drawn by activity (see Method), which it does not correct for.\n")
 		}
 		p("\nFactory deployments make many contracts share one hash, so the two columns can differ a lot.\n\n")
