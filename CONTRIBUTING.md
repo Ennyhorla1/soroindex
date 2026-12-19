@@ -16,6 +16,19 @@ cd soroindex
 make test
 ```
 
+### Devcontainer
+
+`.devcontainer/` describes a ready environment with the pinned Go toolchain, golangci-lint, `make`, Python 3 and the docs requirements (`mkdocs`, `mkdocs-material`). Open the repository in VS Code and choose "Dev Containers: Reopen in Container", or in GitHub Codespaces choose "New codespace". Then run `make check`.
+
+Without an editor, build and run it with Docker from the repository root:
+
+```sh
+docker build -t soroindex-dev -f .devcontainer/Dockerfile .
+docker run --rm -v "$PWD":/workspaces/soroindex -w /workspaces/soroindex soroindex-dev make check
+```
+
+The image versions are the CI pins; the `devcontainer` job in `ci.yml` builds the image, fails if a pin drifts and runs `make check` inside it. When you bump Go, golangci-lint or the docs requirements, update `.devcontainer/Dockerfile` in the same commit.
+
 If `go` fails to download modules with "unknown revision" errors, your `GOPROXY` is probably `direct`. Some dependencies resolve only through the module proxy:
 
 ```sh
@@ -29,7 +42,7 @@ GOPROXY=https://proxy.golang.org,direct make test
 | `make test` | `go test ./...` | `test` (with `-race`) |
 | `make coverage` | Runs tests with `-race -coverprofile` and verifies per-package thresholds | `test` |
 | `make lint` | `golangci-lint run ./...` (govet, staticcheck, errcheck, gosec, revive) | `lint` |
-| `make rules-check` | Validates `rules/sep-*.json` against `rules/schema.json` | `lint` |
+| `make rules-check` | Validates `rules/sep-*.json` against `rules/schema.json` with `check-jsonschema` 0.38.2. Uses `pipx` if installed, otherwise a virtualenv in `build/rules-venv`, so `python3` (3.9 or newer, with the `venv` module) is the only requirement. A missing tool is named in the error. | `lint` |
 | `make tidy-check` | Fails if `go.mod`/`go.sum` are not tidy | `lint` |
 | `make gofmt` | Fails if go source files are not gofmt'd | — |
 | `make check` | Runs `tidy-check`, `gofmt`, `vet`, `lint` and `test` in order | — |
@@ -117,13 +130,13 @@ A bump is its own commit, with a test run.
 
 | Component | Version | Pinned in |
 | --- | --- | --- |
-| Go toolchain (build) | go1.27.4 (GO-2026-6859 fixed; bumped 16 November 2026) | `go.mod` `toolchain`, `ci.yml`, `Dockerfile` |
+| Go toolchain (build) | go1.27.4 (GO-2026-6859 fixed; bumped 16 November 2026) | `go.mod` `toolchain`, `ci.yml`, `Dockerfile`, `.devcontainer/Dockerfile` |
 | Go language floor | 1.26 (the highest `go` directive in the dependency tree: modernc.org/sqlite v1.60.1) | `go.mod` `go` |
 | github.com/stellar/go-stellar-sdk | v0.8.0 (Protocol 30 XDR; bumped 8 November 2026 after testnet moved to Protocol 30) | `go.mod` |
 | modernc.org/sqlite | v1.60.1 | `go.mod` |
 | github.com/klauspost/compress (transitive) | v1.20.3 | `go.mod`; moved off 1.18 on 8 November 2026 for GO-2026-6865 (no patched 1.18 release) |
 | govulncheck | v1.8.0 | `.github/workflows/security.yml`; checked on 9 October 2026 |
-| golangci-lint | v2.14.0 | `.github/workflows/ci.yml` |
+| golangci-lint | v2.14.0 | `.github/workflows/ci.yml`, `.devcontainer/Dockerfile` |
 | check-jsonschema | 0.38.2 | `ci.yml`, `Makefile` |
 | MkDocs / Material | 1.6.1 / 9.7.7 | `docs/requirements.txt` |
 | Rust (fixtures only) | 1.98.1 | `testdata/contracts/rust-toolchain.toml` |

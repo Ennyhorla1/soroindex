@@ -59,6 +59,25 @@ jobs:
       - name: verify per-package coverage thresholds
         run: go run ./scripts/check-coverage -profile coverage.out -thresholds scripts/coverage-thresholds.json
 
+  devcontainer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: devcontainer pins match CI
+        run: |
+          fail=0
+          want() { # name, expected, file, pattern
+            if ! grep -Eq "$4" "$3"; then echo "::error file=$3::$1 is not $2 (the CI pin)"; fail=1; fi
+          }
+          want Go "$GO_VERSION" .devcontainer/Dockerfile "^FROM golang:${GO_VERSION}-"
+          want golangci-lint "$GOLANGCI_LINT_VERSION" .devcontainer/Dockerfile "^ARG GOLANGCI_LINT_VERSION=${GOLANGCI_LINT_VERSION}$"
+          want "go.mod toolchain" "go${GO_VERSION}" go.mod "^toolchain go${GO_VERSION}$"
+          exit $fail
+      - name: build the devcontainer image
+        run: docker build -t soroindex-devcontainer -f .devcontainer/Dockerfile .
+      - name: make check inside the devcontainer
+        run: docker run --rm -v "$PWD":/workspaces/soroindex -w /workspaces/soroindex soroindex-devcontainer make check
+
   fuzz-smoke:
     runs-on: ubuntu-latest
     steps:
