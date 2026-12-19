@@ -338,3 +338,27 @@ func TestRegisterCommonConfigFile(t *testing.T) {
 		}
 	})
 }
+
+func TestApplyFileErrorLocation(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want string
+	}{
+		{"syntax error reports line and column", "{\n  \"network\": \"testnet\",\n  \"db\" \"x\"\n}\n", ":3:"},
+		{"unknown key reports where it is written", "{\n  \"network\": \"testnet\",\n  \"bogus\": 1\n}\n", ":3:3: unknown key \"bogus\""},
+		{"bad value reports the key's line", "{\n  \"rpc-concurrency\": \"many\"\n}\n", ":2:3: key \"rpc-concurrency\""},
+		{"a non-object file reports a location", "[1]", ":1:"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "c.json")
+			if err := os.WriteFile(path, []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			fs := flag.NewFlagSet("t", flag.ContinueOnError)
+			RegisterCommon(fs)
+			err := ApplyFile(fs, path)
+			if err == nil || !strings.Contains(err.Error(), path+tc.want) && !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, tc.want)
+			}
+		})
+	}
+}

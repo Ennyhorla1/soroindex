@@ -754,11 +754,23 @@ $ /workspace/scratch/stage-g/sep47idx stats --db /workspace/scratch/stage-g/test
 }
 ```
 
+## config check
+
+`sep47idx config check [--for serve|sync] [--json] FILE` parses a config file and
+checks it with the same flags and rules the chosen command applies at startup
+(`serve` by default), then prints the effective settings. The RPC header value
+and URL credentials are redacted. It opens no database and makes no network
+request, so it does not check that the database exists or that the RPC node
+serves the right network. As at startup, `SEP47IDX_*` variables override the
+file. Errors in the file give the line and column.
+
 ## serve
 
 Requires an existing index and opens it read-only. RPC network validation runs
 at startup; mainnet needs `--rpc-url`. `--addr` defaults to `:8080` and
-`--rate-limit` defaults to 0 (off). `--metrics` (off by default) serves
+`--rate-limit` defaults to 0 (off).
+`--cache-max-age` (default `10s`) sets the `max-age` on index reads; see the
+[API reference](api.md). `--metrics` (off by default) serves
 Prometheus-text request metrics at `/metrics`; see [self-hosting](self-hosting.md).
 GET requests have deadlines and CORS.
 `--cors-allowed-origins` takes a comma-separated allow-list of exact origins;

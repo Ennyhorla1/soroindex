@@ -111,6 +111,30 @@ malformed value gets a normal `200`.
 Error responses carry no `ETag`. `/v1/health` (it reports the live RPC tip) and
 `/v1/events/upgrades` (a stream) are not tagged.
 
+### Cache-Control
+
+| Route | `Cache-Control` |
+| --- | --- |
+| `/v1/contracts`, `/contracts` | `public, max-age=N` |
+| `/v1/contracts/{id}`, `/v1/contracts/{id}/history` | `public, max-age=N` |
+| `/v1/wasm/{hash}` | `public, max-age=N` |
+| `/v1/seps`, `/v1/stats`, `/v1/stats/toolchains` | `public, max-age=N` |
+| `/v1/health` | `no-store` |
+| `/v1/events/upgrades` | `no-store` |
+| `/metrics`, unknown paths and error responses | `no-store` |
+
+`N` is `serve --cache-max-age` in seconds (`SEP47IDX_CACHE_MAX_AGE`, or
+`cache-max-age` in the config file). The default is `10s`, the sync
+`--interval` in the [self-hosting units](self-hosting.md#systemd-units); set it
+to your own poll interval. `0` sends `no-cache`, so caches must revalidate with
+the `ETag`. A `304` carries the same `Cache-Control` as the `200`.
+
+Responses differ by network. The network is selected by the `network` query
+parameter, which is part of the URL and therefore of the cache key, and
+cacheable responses name it in `X-Index-Network`. A shared cache also stores
+the other headers of a response, including `X-Request-ID` and, with
+`--rate-limit`, the `RateLimit-*` values.
+
 Captured from the test fixture server (`/v1/seps`, last ledger 100), not from
 testnet:
 

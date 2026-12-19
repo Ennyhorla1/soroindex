@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Send `Cache-Control` on responses: `public, max-age` on index reads
+  (`serve --cache-max-age`, default 10s) and `no-store` on health, the upgrade
+  stream, metrics and errors. Cacheable responses name their network in
+  `X-Index-Network` (#345).
+- Add `sep47idx config check FILE`, which validates a config file as `serve` or
+  `sync` would and prints the effective settings with secrets redacted, without
+  opening a database or the network. Config file errors now give the line and
+  column (#346).
+- Verify the systemd units in the self-hosting guide in CI, and test that the
+  binary accepts their flags (#344).
+- Fix multi-network `serve` rejecting its own `--rpc-url
+  mainnet=<url>,testnet=<url>` form as an invalid URL at startup.
+- Rename the deprecation policy's documentation nav entry to its page title (#347).
 - Add `sep47idx diff <hashA> <hashB>`, which compares two stored Wasm: metadata
   keys, declared SEPs and anomalies, functions added, removed or changed, and the
   inferred verdict for each SEP. It reads only stored data, and `--json` sorts

@@ -34,13 +34,13 @@ nav:
   - Introduction: index.md
   - Trust tiers: trust-tiers.md
   - Tutorial: tutorial_sep41.md
-  - API reference: api_deprecation.md
   - How it works: how-it-works.md
   - Threat model: threat-model.md
   - Architecture: architecture.md
   - CLI reference: cli.md
   - CLI error catalog: errors.md
   - HTTP API: api.md
+  - "/v1 Compatibility and Deprecation Policy": api_deprecation.md
   - For contract authors: contract-authors.md
   - Writing a rule file: rule-files.md
   - Self-hosting: self-hosting.md

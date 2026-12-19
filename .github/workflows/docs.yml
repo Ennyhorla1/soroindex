@@ -11,6 +11,8 @@ on:
       - "mkdocs.yml"
       - "report/ADOPTION.md"
       - "CONTRIBUTING.md"
+      - "scripts/extract-systemd-units.py"
+      - "cmd/sep47idx/**"
       - ".github/workflows/docs.yml"
   pull_request:
     paths:
@@ -18,6 +20,9 @@ on:
       - "mkdocs.yml"
       - "report/ADOPTION.md"
       - "CONTRIBUTING.md"
+      - "scripts/extract-systemd-units.py"
+      - "cmd/sep47idx/**"
+      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 permissions:
@@ -41,6 +46,29 @@ jobs:
         if: github.event_name != 'pull_request'
         with:
           path: site
+
+  # The units in docs/self-hosting.md are extracted and checked by systemd
+  # itself. The flags they pass are checked against the binary by
+  # TestDocumentedSystemdUnitsUseFlagsTheBinaryAccepts in the test job.
+  systemd-units:
+    runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.27.4"
+      - name: build the binary the units run
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o sep47idx ./cmd/sep47idx
+          sudo install -m 0755 sep47idx /usr/local/bin/sep47idx
+      - name: create the service user the units name
+        run: sudo useradd --system --home-dir /var/lib/sep47idx --create-home sep47idx
+      - name: extract each documented unit
+        run: python3 scripts/extract-systemd-units.py docs/self-hosting.md "$RUNNER_TEMP/units"
+      - name: systemd-analyze verify
+        run: systemd-analyze verify "$RUNNER_TEMP"/units/*.service
 
   deploy:
     if: github.event_name != 'pull_request'

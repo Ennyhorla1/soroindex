@@ -1,11 +1,14 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"sort"
+	"strconv"
 )
 
 // secretFlags names flags that must not come from a config file.
@@ -32,14 +35,23 @@ func ApplyFile(fs *flag.FlagSet, path string) error {
 	if path == "" {
 		return nil
 	}
-	f, err := os.Open(path) // #nosec G304 -- operator-supplied config path
+	data, err := os.ReadFile(path) // #nosec G304 -- operator-supplied config path
 	if err != nil {
 		return fmt.Errorf("config file: %w", err)
 	}
-	defer func() { _ = f.Close() }()
 
 	var raw map[string]json.RawMessage
-	if err := json.NewDecoder(f).Decode(&raw); err != nil {
+	if err := json.Unmarshal(data, &raw); err != nil {
+		var syn *json.SyntaxError
+		var typ *json.UnmarshalTypeError
+		switch {
+		case errors.As(err, &syn):
+			line, col := lineCol(data, int(syn.Offset))
+			return fmt.Errorf("config file %s:%d:%d: %w", path, line, col, err)
+		case errors.As(err, &typ):
+			line, col := lineCol(data, int(typ.Offset))
+			return fmt.Errorf("config file %s:%d:%d: %w", path, line, col, err)
+		}
 		return fmt.Errorf("config file %s: %w", path, err)
 	}
 
@@ -50,12 +62,17 @@ func ApplyFile(fs *flag.FlagSet, path string) error {
 	// Validate every key before applying any, so the file is accepted or
 	// rejected atomically. The "config" key is silently allowed but ignored
 	// to prevent errors on a file that names its own path.
+	keys := make([]string, 0, len(raw))
 	for k := range raw {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
 		if k == "config" {
 			continue
 		}
 		if !known[k] {
-			return fmt.Errorf("config file %s: unknown key %q", path, k)
+			return fmt.Errorf("config file %s:%s: unknown key %q", path, keyLocation(data, k), k)
 		}
 	}
 
@@ -63,16 +80,17 @@ func ApplyFile(fs *flag.FlagSet, path string) error {
 	cmdline := map[string]bool{}
 	fs.Visit(func(fl *flag.Flag) { cmdline[fl.Name] = true })
 
-	for k, v := range raw {
+	for _, k := range keys {
+		v := raw[k]
 		if k == "config" || cmdline[k] || secretFlags[k] {
 			continue
 		}
 		s, err := jsonToFlagString(v)
 		if err != nil {
-			return fmt.Errorf("config file %s: key %q: %w", path, k, err)
+			return fmt.Errorf("config file %s:%s: key %q: %w", path, keyLocation(data, k), k, err)
 		}
 		if err := fs.Set(k, s); err != nil {
-			return fmt.Errorf("config file %s: key %q: %w", path, k, err)
+			return fmt.Errorf("config file %s:%s: key %q: %w", path, keyLocation(data, k), k, err)
 		}
 	}
 	return nil
@@ -98,4 +116,30 @@ func jsonToFlagString(raw json.RawMessage) (string, error) {
 		return n.String(), nil
 	}
 	return "", errors.New("value must be a JSON string, boolean, or number")
+}
+
+// lineCol converts a byte offset into 1-based line and column numbers, so an
+// error can point at the place to fix. An offset past the end clamps to it.
+func lineCol(data []byte, offset int) (line, col int) {
+	offset = max(0, min(offset, len(data)))
+	line, col = 1, 1
+	for _, b := range data[:offset] {
+		if b == '\n' {
+			line, col = line+1, 1
+		} else {
+			col++
+		}
+	}
+	return line, col
+}
+
+// keyLocation is "line:col" of the first quoted occurrence of key in the
+// file, which is where a top-level key is written in a flat config object.
+func keyLocation(data []byte, key string) string {
+	i := bytes.Index(data, []byte(strconv.Quote(key)))
+	if i < 0 {
+		return "?"
+	}
+	line, col := lineCol(data, i)
+	return strconv.Itoa(line) + ":" + strconv.Itoa(col)
 }

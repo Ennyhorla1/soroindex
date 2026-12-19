@@ -23,3 +23,20 @@ func TestParseNetworkMap(t *testing.T) {
 		t.Fatal("IsNetworkMap")
 	}
 }
+
+func TestValidateRPCURLNetworkMap(t *testing.T) {
+	for _, tc := range []struct {
+		name, value string
+		wantErr     bool
+	}{
+		{"a map of plain URLs is accepted", "mainnet=https://m.example,testnet=https://t.example", false},
+		{"credentials in any entry are rejected", "mainnet=https://m.example,testnet=https://u:p@t.example", true},
+		{"a URL with a query is still one URL", "https://rpc.example/?key=abc", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := ValidateRPCURL(tc.value); (err != nil) != tc.wantErr {
+				t.Fatalf("ValidateRPCURL(%q) = %v", tc.value, err)
+			}
+		})
+	}
+}
