@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Soroban-CII/soroindex/internal/claims"
@@ -46,6 +47,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	threshold := flags.Float64("partial-threshold", match.DefaultPartialThreshold, "match.partial_threshold")
 	start := flags.Uint64("start-ledger", 0, "first ledger to index on an unseeded database")
 	stop := flags.Uint64("stop-ledger", 0, "stop after committing this ledger; 0 means no limit (must be >= start-ledger when both are set)")
+	until := flags.Uint64("until-ledger", 0, "sync up to and including this ledger, then exit 0; nothing past it is written (cannot be combined with --follow or --stop-ledger, and must not be below last_ledger)")
 	follow := flags.Bool("follow", false, "poll for new ledgers after catching up")
 	interval := flags.Duration("interval", 5*time.Second, "poll interval when following")
 	verifyURL := flags.String("verify-url", "", "secondary RPC URL to cross-check ledger hashes against the primary (must serve the same network)")
@@ -75,9 +77,27 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 		errorf(stderr, "sep47idx sync: --stop-ledger %d must not be less than --start-ledger %d\n", *stop, *start)
 		return exitError
 	}
-	incremental := *seed == "" && !*recompute || *start != 0 || *follow
+	if *until > uint64(^uint32(0)) || (*until == 0 && wasSet(flags, "until-ledger")) {
+		errorf(stderr, "sep47idx sync: until-ledger must be 1..4294967295\n")
+		return exitError
+	}
+	if *until > 0 {
+		switch {
+		case *follow:
+			errorf(stderr, "sep47idx sync: --until-ledger cannot be combined with --follow\n")
+			return exitError
+		case *stop > 0:
+			errorf(stderr, "sep47idx sync: --until-ledger cannot be combined with --stop-ledger\n")
+			return exitError
+		case *start > 0 && *until < *start:
+			errorf(stderr, "sep47idx sync: --until-ledger %d must not be less than --start-ledger %d\n", *until, *start)
+			return exitError
+		}
+		*stop = *until
+	}
+	incremental := *seed == "" && !*recompute || *start != 0 || *follow || *until != 0
 	log := slog.New(slog.NewJSONHandler(stderr, nil))
-	ctx, cancelSig := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, cancelSig := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancelSig()
 
 	// Recompute alone needs no network; seeding does.
@@ -156,7 +176,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	if incremental {
 		loop := indexsync.Loop{Store: st, Source: &ingest.LedgerSource{RPC: client, MetaLimits: budget.LedgerMeta()}, Apply: ix.ApplyLedger,
 			RetryWasmFetches: ix.RetryWasmFetches, Prefetch: ix.PrefetchBatch, Log: log,
-			StartLedger: uint32(*start), StopLedger: uint32(*stop), Follow: *follow, Interval: *interval} // #nosec G115 -- checked above
+			StartLedger: uint32(*start), StopLedger: uint32(*stop), StrictStop: *until > 0, Follow: *follow, Interval: *interval} // #nosec G115 -- checked above
 		loop.Apply = func(ctx context.Context, tx *store.Tx, facts ingest.ContractFacts) error {
 			if err := tx.SetState(ctx, store.KeyRPCURL, cfg.RPCURL); err != nil {
 				return err
@@ -213,6 +233,13 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		if err := loop.Run(ctx); err != nil {
+			// SIGINT/SIGTERM cancel ctx. Each batch commits in one transaction
+			// and last_ledger moves with it, so a cancelled run leaves a
+			// consistent index and is a requested stop, not a failure.
+			if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+				log.InfoContext(context.Background(), "sync stopped by signal", "reason", "signal")
+				return exitOK
+			}
 			return fail(stderr, jsonMode, "sync", err)
 		}
 	}

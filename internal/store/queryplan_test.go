@@ -126,7 +126,7 @@ func renderPlan(plan []planLine) string {
 // contract_versions, whether through the table or by walking one of its
 // indexes end to end. The store's SQL refers to wasm_claims as wc or by name
 // and to contract_versions only by name.
-var fullScan = regexp.MustCompile(`^SCAN (wasm_claims|wc|contract_versions)\b`)
+var fullScan = regexp.MustCompile(`^SCAN (wasm_claims|wc|contract_versions|cv)\b`)
 
 // dumpPlans prints every traced statement and its plan:
 //
@@ -163,8 +163,11 @@ const (
 	idxVerifPK     = "sqlite_autoindex_verifications_1"
 	idxVersionsPK  = "sqlite_autoindex_contract_versions_1"
 	idxWasmPK      = "sqlite_autoindex_wasm_1"
-	idxAnomaliesPK = "sqlite_autoindex_parse_anomalies_1"
-	idxStatePK     = "sqlite_autoindex_sync_state_1"
+	// idxVersionsFromLedger is migration 0009's index for ranges over
+	// contract_versions.from_ledger (the upgrade stream).
+	idxVersionsFromLedger = "idx_versions_from_ledger"
+	idxAnomaliesPK        = "sqlite_autoindex_parse_anomalies_1"
+	idxStatePK            = "sqlite_autoindex_sync_state_1"
 )
 
 var lastLedgerQuery = planQuery{match: `^SELECT value FROM sync_state WHERE key = \?$`, indexes: []string{idxStatePK}}
@@ -274,6 +277,14 @@ var planCases = []planCase{
 			{match: `^SELECT current_wasm_hash FROM contracts WHERE contract_id=\?$`, indexes: []string{idxContractsPK}},
 			lastLedgerQuery,
 		}, detailQueries...),
+	},
+	{
+		name: "upgrade stream replay (version changes since a ledger)",
+		run: func(ctx context.Context, s *Store, _ fixtureInfo) error {
+			_, err := s.VersionChanges(ctx, 1, 100)
+			return err
+		},
+		queries: []planQuery{{match: `^SELECT cv\.contract_id, cv\.wasm_hash, cv\.from_ledger, cv\.to_ledger, cv\.exec_ref_owner, cv\.exec_ref_tag, c\.kind FROM contract_versions cv JOIN contracts c`, indexes: []string{idxVersionsFromLedger}}},
 	},
 	{
 		name: "wasm detail",

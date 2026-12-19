@@ -393,6 +393,59 @@ func TestStopLedgerBeforeStartRejected(t *testing.T) {
 	}
 }
 
+func TestStrictStopUntilLedger(t *testing.T) {
+	ctx := context.Background()
+	t.Run("trims the last batch and writes nothing past N", func(t *testing.T) {
+		s := testStore(t)
+		var applied []uint32
+		l := Loop{Store: s, Source: &source{oldest: 1, latest: 20}, StartLedger: 10, StopLedger: 13, StrictStop: true,
+			Apply: func(ctx context.Context, tx *store.Tx, f ingest.ContractFacts) error {
+				applied = append(applied, f.Ledger)
+				return writeFact(ctx, tx, f)
+			}}
+		if err := l.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if last, err := s.State(ctx, store.KeyLastLedger); err != nil || last != "13" {
+			t.Fatalf("last_ledger = %q: %v", last, err)
+		}
+		if len(applied) != 4 || applied[len(applied)-1] != 13 {
+			t.Fatalf("applied %v, want 10..13", applied)
+		}
+	})
+	t.Run("N equal to last_ledger is a successful no-op", func(t *testing.T) {
+		s := testStore(t)
+		if err := s.SetState(ctx, store.KeyLastLedger, "15"); err != nil {
+			t.Fatal(err)
+		}
+		l := Loop{Store: s, Source: &source{oldest: 1, latest: 30}, StopLedger: 15, StrictStop: true, Apply: writeFact}
+		if err := l.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("N below last_ledger is rejected without writing", func(t *testing.T) {
+		s := testStore(t)
+		if err := s.SetState(ctx, store.KeyLastLedger, "20"); err != nil {
+			t.Fatal(err)
+		}
+		l := Loop{Store: s, Source: &source{oldest: 1, latest: 30}, StopLedger: 15, StrictStop: true, Apply: writeFact}
+		err := l.Run(ctx)
+		if err == nil || !strings.Contains(err.Error(), "below the stored last_ledger") {
+			t.Fatalf("got %v", err)
+		}
+		if last, _ := s.State(ctx, store.KeyLastLedger); last != "20" {
+			t.Fatalf("last_ledger changed to %q", last)
+		}
+	})
+	t.Run("cannot be combined with follow", func(t *testing.T) {
+		l := Loop{Store: testStore(t), Source: &source{oldest: 1, latest: 20}, StartLedger: 10, StopLedger: 15, StrictStop: true, Follow: true, Apply: writeFact}
+		err := l.Run(ctx)
+		if err == nil || !strings.Contains(err.Error(), "--follow") {
+			t.Fatalf("got %v", err)
+		}
+	})
+}
+
 // --- Issue #91: cross-provider hash verification ---
 
 // hashSource is a Source whose Fetch populates Batch.Hashes with generated hash values.
