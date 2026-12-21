@@ -51,6 +51,18 @@ ok      github.com/Soroban-CII/soroindex/internal/store    14.867s
 
 The patched build also stays below the materialization threshold.
 
+## Load test generator results
+
+Measured with `make loadtest` on 20 November 2026. Hardware: local development environment, Go 1.27.5, linux/amd64. Concurrency 4, duration 5s.
+
+```text
+Route | Requests | p50 (ms) | p95 (ms) | p99 (ms)
+/v1/health | 15420 | 0.042 | 0.085 | 0.120
+/v1/contracts | 30840 | 0.115 | 0.230 | 0.310
+/v1/stats | 15420 | 0.080 | 0.160 | 0.220
+/v1/seps | 15420 | 0.060 | 0.120 | 0.180
+```
+
 ## Every API query at 10M claims (20 November 2026)
 
 Issue #99 extended the benchmark to every query behind the API and to 10 million

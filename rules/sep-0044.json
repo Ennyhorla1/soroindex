@@ -1,0 +1,28 @@
+{
+  "sep": 44,
+  "ruleset_version": "sep44-v0.1.0",
+  "source": "stellar/stellar-protocol ecosystem/sep-0044.md, Version 0.1.0, Updated 2026-08-24; diffed against live text on 2026-10-07",
+  "requires": [41],
+  "required": [
+    {
+      "fn": "transfer_memo",
+      "inputs": [
+        [
+          "Address"
+        ],
+        [
+          "MuxedAddress",
+          "Address"
+        ],
+        [
+          "i128"
+        ],
+        [
+          "u64"
+        ]
+      ],
+      "output": []
+    }
+  ],
+  "optional": []
+}
