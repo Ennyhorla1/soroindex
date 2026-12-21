@@ -30,9 +30,10 @@
   "ruleset_versions": {
     "40": "sep40-v0.1.0",
     "41": "sep41-v0.5.2",
-    "50": "sep50-v0.1.0",
-    "56": "sep56-v0.1.2"
+    "50": "sep50-v0.2.0",
+    "56": "sep56-v0.1.2-r1"
   },
   "parser_version": "1",
-  "queued_wasm_fetches": 0
+  "queued_wasm_fetches": 1,
+  "oldest_queued_wasm_ledger": 5062910
 }

@@ -2,7 +2,7 @@
 # (GO_VERSION, GOLANGCI_LINT_VERSION, CHECK_JSONSCHEMA_VERSION) and docs/requirements.txt;
 # the devcontainer job in ci.yml fails if they drift. The Go image is the same
 # pinned index digest as the root Dockerfile.
-FROM golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e
 
 ARG GOLANGCI_LINT_VERSION=v2.14.0
 

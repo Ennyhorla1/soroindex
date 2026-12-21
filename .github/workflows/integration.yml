@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GO_VERSION: "1.27.4"
+  GO_VERSION: "1.27.5"
   GOTOOLCHAIN: local
   SEP47IDX_RPC_URL: https://soroban-testnet.stellar.org
 
@@ -39,6 +39,31 @@ jobs:
         with:
           name: testnet-follow-${{ github.run_id }}
           path: integration.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  # SIGKILLs the sync process at 50 or more random points against
+  # scripts/fakerpc and checks every resumed database equals an
+  # uninterrupted run, table by table. Offline; the seed is in the log.
+  kill-resume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: kill sync at random points and resume
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -v -count=1 -tags killresume -run '^TestSyncSurvivesSIGKILL$' -timeout 25m ./cmd/sep47idx | tee kill-resume.log
+      - name: retain kill-resume log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kill-resume-${{ github.run_id }}
+          path: kill-resume.log
           if-no-files-found: warn
           retention-days: 14
 

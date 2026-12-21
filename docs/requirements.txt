@@ -1,3 +1,7 @@
 # Docs site build (CLAUDE.md §3: pinned exactly; checked on PyPI 2026-10-07).
 mkdocs==1.6.1
 mkdocs-material==9.7.7
+# mike publishes one docs version per release tag plus "dev" from main to the
+# gh-pages branch, and drives Material's version picker (#309). Checked on
+# PyPI 2026-12-19: 2.2.0 is the current release and requires mkdocs~=1.0.
+mike==2.2.0

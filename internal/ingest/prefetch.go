@@ -248,7 +248,7 @@ func (ix *Indexer) writeCached(ctx context.Context, tx *store.Tx, h string, p *p
 	case p.err != nil:
 		return false, p.err
 	case p.fetchErr != nil:
-		return false, ix.queueFetch(ctx, tx, []string{h}, p.fetchErr)
+		return false, ix.queueFetch(ctx, tx, []string{h}, seenLedger, p.fetchErr)
 	case p.archived:
 		return true, tx.UpsertWasm(ctx, store.WasmRow{Hash: h, FirstSeenLedger: seenLedger, ParseStatus: ParseArchived, ParserVersion: sepmeta.ParserVersion})
 	}

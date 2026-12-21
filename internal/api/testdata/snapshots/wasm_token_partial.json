@@ -93,7 +93,7 @@
     },
     {
       "sep": 50,
-      "ruleset_version": "sep50-v0.1.0",
+      "ruleset_version": "sep50-v0.2.0",
       "status": "mismatch",
       "ok_count": 2,
       "missing": [
@@ -206,7 +206,7 @@
     },
     {
       "sep": 56,
-      "ruleset_version": "sep56-v0.1.2",
+      "ruleset_version": "sep56-v0.1.2-r1",
       "status": "mismatch",
       "ok_count": 8,
       "missing": [

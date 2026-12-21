@@ -1,0 +1,14 @@
+{
+  "description": "getLedgers answers 429 with Retry-After: 1 twice, then recovers. sync waits as asked, retries, and finishes.",
+  "faults": [
+    { "method": "getLedgers", "calls": "1-2", "status": 429, "retry_after": "1" }
+  ],
+  "sync_args": ["--start-ledger", "1"],
+  "expect": {
+    "exit": 0,
+    "last_ledger": 10,
+    "last_protocol": null,
+    "min_calls": { "getLedgers": 4 },
+    "log_contains": ["\"msg\":\"rpc retry\"", "\"method\":\"getLedgers\""]
+  }
+}

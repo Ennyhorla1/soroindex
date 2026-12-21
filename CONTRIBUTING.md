@@ -4,7 +4,7 @@ Thanks for helping. This page covers setup, the checks your change must pass, ho
 
 ## Setup
 
-You need Go 1.27.4. `go.mod` pins it with `toolchain go1.27.4`, so an older supported Go can download it automatically. Nothing else is needed for normal work: no CGO, no Rust, no database server.
+You need Go 1.27.5. `go.mod` pins it with `toolchain go1.27.5`, so an older supported Go can download it automatically. Nothing else is needed for normal work: no CGO, no Rust, no database server.
 
 [Architecture diagrams](https://github.com/Soroban-CII/soroindex/blob/main/docs/architecture.md)
 show the RPC-to-index data flow, batch transaction boundary and CAP-85
@@ -42,7 +42,7 @@ GOPROXY=https://proxy.golang.org,direct make test
 | `make test` | `go test ./...` | `test` (with `-race`) |
 | `make coverage` | Runs tests with `-race -coverprofile` and verifies per-package thresholds | `test` |
 | `make lint` | `golangci-lint run ./...` (govet, staticcheck, errcheck, gosec, revive) | `lint` |
-| `make rules-check` | Validates `rules/sep-*.json` against `rules/schema.json` with `check-jsonschema` 0.38.2. Uses `pipx` if installed, otherwise a virtualenv in `build/rules-venv`, so `python3` (3.9 or newer, with the `venv` module) is the only requirement. A missing tool is named in the error. | `lint` |
+| `make rules-check` | Validates `rules/sep-*.json` and `rules/history/*.json` against `rules/schema.json` with `check-jsonschema` 0.38.2. Uses `pipx` if installed, otherwise a virtualenv in `build/rules-venv`, so `python3` (3.9 or newer, with the `venv` module) is the only requirement. A missing tool is named in the error. `go test ./internal/match` runs the same validation in Go (`TestRuleFilesMatchSchema`), so `make test` catches a broken rule file without Python | `lint` |
 | `make tidy-check` | Fails if `go.mod`/`go.sum` are not tidy | `lint` |
 | `make gofmt` | Fails if go source files are not gofmt'd | — |
 | `make check` | Runs `tidy-check`, `gofmt`, `vet`, `lint` and `test` in order | — |
@@ -51,11 +51,20 @@ GOPROXY=https://proxy.golang.org,direct make test
 | `make fuzz FUZZTIME=10m` | Each fuzz target for 10 minutes | — |
 | `make build` | Static binary, `CGO_ENABLED=0` | `build` (linux/darwin × amd64/arm64) |
 | `make fixtures` | Rebuilds `testdata/wasm` from Rust sources (needs Rust and stellar-cli) | — |
+| `make man` | Generates one man page per CLI command from its built-in flag help | — |
 | `make docs` | `mkdocs build --strict` | `docs` workflow |
+| `python3 scripts/check_tutorial.py` | Reruns the offline steps of `docs/tutorial_sep41.md` against `scripts/tutorialrpc` and fails on any changed output; `--update` rewrites them | `docs` workflow (`tutorial`) |
+| `make api-reference` | Regenerates the reference section of `docs/api.md` from `docs/openapi.yaml`; `TestReferenceIsCurrent` fails when it is stale | `test` |
+| `make data-dictionary` | Regenerates `docs/data-dictionary.md` from a freshly migrated database and `migrations/dictionary.json`; `TestDataDictionary` fails when a column has no description or the page is stale | `test` |
 | `make bench` | p50/p95 for every API query and the materialized alternative, 1M-claim fixture | — |
 | `make bench-10m` | The same at 10M claims and 1M contracts (about 4 GB of disk, about an hour; see `docs/query-benchmark.md`) | — |
 | `make bench-budget` | `pkg/sepmeta` benchmarks over every fixture; fails if allocs/op or B/op exceeds `pkg/sepmeta/testdata/alloc-budgets.txt` | `bench-budget` (not required) |
 | `make bench-budget-update` | Rewrites the budgets from a fresh run; say why in the commit body | — |
+
+The docs site is versioned with mike: every push to `main` publishes `dev`, and every release tag publishes its own version, the newest taking the `latest` alias that the site opens on. A release cut before versioned docs is published once with Actions → docs → Run workflow, giving its tag (for example `v0.1.0`). `scripts/docs-publish.sh` does the publishing and runs locally without `--push`.
+
+The generated pages in `man/` are included under `man/man1/` in each release archive.
+Run `make man` after changing a command's flags or summary.
 
 The required checks are `lint`, `test`, `fuzz-smoke` and `build`. Security, scorecard, fuzz, and docs workflows provide additional review evidence.
 
@@ -75,6 +84,14 @@ enforces the lag and memory thresholds (`SEP47IDX_SOAK_ENFORCE`); the nightly
 run reports them and keeps its original pass/fail conditions. MAINTAINING.md
 explains the thresholds, the artifacts and what the segmentation cannot
 prove.
+
+The nightly `integration` workflow also runs `make kill-resume`, which
+carries the `killresume` build tag because it takes minutes, not seconds. It
+builds `sep47idx` and `scripts/fakerpc`, SIGKILLs `sync` at 50 or more random
+moments, restarts it until it finishes, and compares each database with an
+uninterrupted run, table by table. The test logs its seed first; replay a
+failure with `go test -tags killresume -run TestSyncSurvivesSIGKILL
+./cmd/sep47idx -args -kill-seed=<seed>`.
 
 ## Rules for code
 
@@ -125,12 +142,16 @@ A new or changed `rules/sep-NNNN.json`:
 Baseline checked on 7 October 2026. Go was refreshed on 26 October 2026 to
 1.27.3 after the release scan found GO-2026-6809 in 1.27.2, and on 16 November 2026
 to 1.27.4 after the security workflow found GO-2026-6859 (net/http MaxBytesReader
-header race) in 1.27.3. The Docker image index digest was verified each time. The language floor is unchanged.
+header race) in 1.27.3, and on 19 December 2026 to 1.27.5 after the security workflow found
+five standard-library advisories in 1.27.4, including GO-2026-7038 (excessive
+memory consumption from unused JSON errors in `encoding/json`) and GO-2026-7037
+(excessive allocations in media type parsing in `net/http`).
+The Docker image index digest was verified each time. The language floor is unchanged.
 A bump is its own commit, with a test run.
 
 | Component | Version | Pinned in |
 | --- | --- | --- |
-| Go toolchain (build) | go1.27.4 (GO-2026-6859 fixed; bumped 16 November 2026) | `go.mod` `toolchain`, `ci.yml`, `Dockerfile`, `.devcontainer/Dockerfile` |
+| Go toolchain (build) | go1.27.5 (GO-2026-7037/7038 and three more fixed; bumped 19 December 2026) | `go.mod` `toolchain`, `ci.yml`, `Dockerfile`, `.devcontainer/Dockerfile` |
 | Go language floor | 1.26 (the highest `go` directive in the dependency tree: modernc.org/sqlite v1.60.1) | `go.mod` `go` |
 | github.com/stellar/go-stellar-sdk | v0.8.0 (Protocol 30 XDR; bumped 8 November 2026 after testnet moved to Protocol 30) | `go.mod` |
 | modernc.org/sqlite | v1.60.1 | `go.mod` |
@@ -139,9 +160,11 @@ A bump is its own commit, with a test run.
 | golangci-lint | v2.14.0 | `.github/workflows/ci.yml`, `.devcontainer/Dockerfile` |
 | check-jsonschema | 0.38.2 | `ci.yml`, `Makefile` |
 | MkDocs / Material | 1.6.1 / 9.7.7 | `docs/requirements.txt` |
+| mike (versioned docs) | 2.2.0 (added 19 December 2026) | `docs/requirements.txt` |
 | Rust (fixtures only) | 1.98.1 | `testdata/contracts/rust-toolchain.toml` |
 | soroban-sdk, soroban-token-sdk (fixtures only) | 28.0.0 | `testdata/contracts/Cargo.toml` |
-| stellar-cli (fixtures only) | 28.0.0 | `scripts/build-fixtures.sh` |
+| stellar-cli (fixtures only) | 28.0.0 | `scripts/build-fixtures.sh`, `testdata/contracts/Dockerfile` (SHA-256 checked) |
+| Fixture build image | `rust:1.98.1-slim-bookworm@sha256:ff521445a372125ed4f76e1453a1f8098f2d05332d1601d30db1c1f62757e730`, plus Go 1.27.5 (SHA-256 checked); added 20 December 2026 | `testdata/contracts/Dockerfile` |
 
 ## Wave backlog and operator tools
 
@@ -161,7 +184,7 @@ runs the actual settings script. Both scripts default to `Soroban-CII/soroindex`
 `REPO=owner/name` overrides the target explicitly.
 
 Build local release archives with `./scripts/build-release.sh v0.1.0` after
-activating Go 1.27.4. This requires Bash, Python 3, Git and Go; it does not publish.
+activating Go 1.27.5. This requires Bash, Python 3, Git and Go; it does not publish.
 The archives include checksums, provenance and dependency license notices.
 `scripts/publish-release.sh` previews the publication sequence. Only the operator
 runs it with `--publish`, after merging and reviewing a clean `main`, configuring

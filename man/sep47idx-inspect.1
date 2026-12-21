@@ -1,0 +1,28 @@
+.TH "SEP47IDX-inspect" "1"
+.SH NAME
+sep47idx-inspect \- analyze a local Wasm file offline, as the indexer would
+.SH SYNOPSIS
+.B sep47idx inspect
+.RI [ options ]
+.SH DESCRIPTION
+analyze a local Wasm file offline, as the indexer would
+.SH OPTIONS
+.nf
+Usage of inspect:
+  -json
+        print JSON (env SEP47IDX_JSON)
+  -max-section-bytes value
+        largest custom section parsed, after joining repeats (env SEP47IDX_MAX_SECTION_BYTES; must not exceed --max-wasm-bytes) (default 256KiB)
+  -max-sections int
+        most Wasm sections walked in one module (env SEP47IDX_MAX_SECTIONS; must not exceed --max-wasm-bytes/2) (default 10000)
+  -max-wasm-bytes value
+        largest Wasm module parsed, bytes or a size such as 4MiB (env SEP47IDX_MAX_WASM_BYTES; hard cap 64MiB) (default 1MiB)
+  -max-xdr-base64-bytes value
+        largest base64 XDR string decoded, which bounds ledger metadata (env SEP47IDX_MAX_XDR_BASE64_BYTES; hard cap 256MiB) (default 64MiB)
+  -max-xdr-depth uint
+        XDR nesting depth accepted (env SEP47IDX_MAX_XDR_DEPTH; hard cap 1500) (default 500)
+  -partial-threshold float
+        match.partial_threshold, as for sync (default 0.5)
+  -require-match int
+        exit 1 unless the inferred status for this SEP is match (env SEP47IDX_REQUIRE_MATCH)
+.fi

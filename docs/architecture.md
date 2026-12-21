@@ -60,3 +60,8 @@ fetches is reported by `stats` (`internal/store/statistics.go`).
 each contract version change as a Server-Sent Event with `id=<ledger>`, so a
 client resumes from the last id it saw. The changes are read from the index by
 `VersionChanges` in `internal/store/catalog.go`; the stream does not call RPC.
+
+## Design decisions
+
+The reasons behind the core trust, parsing, matching, storage and execution
+choices are recorded in [decision records](decisions/index.md).

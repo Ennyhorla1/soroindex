@@ -65,6 +65,7 @@ func (noCodeRPC) GetLedgerEntries(context.Context, []string) (rpc.LedgerEntries,
 // snapshotFixture names the contracts the snapshots read.
 type snapshotFixture struct {
 	server                                        *Server
+	database                                      string
 	token, legacy, falseClaim, multi, upgraded    string
 	sac, reference, unresolved, owner, unknown    string
 	fullHash, partialHash, notTokenHash, recorded string
@@ -194,6 +195,7 @@ func buildSnapshotFixture(t *testing.T) snapshotFixture {
 		owner: fixtureContract(t, 9), unknown: fixtureContract(t, 99), referenceTag: "token-v1", unresolvedTag: "never-defined",
 	}
 	path := filepath.Join(t.TempDir(), "snapshot.db")
+	f.database = path
 	w, err := store.Open(ctx, path, store.Options{Passphrase: "Test SDF Network ; September 2015"})
 	if err != nil {
 		t.Fatal(err)
@@ -253,6 +255,17 @@ func buildSnapshotFixture(t *testing.T) snapshotFixture {
 		if _, err := w.DB.ExecContext(ctx, `INSERT INTO verifications (contract_id,wasm_hash,sep,tool,tool_version,verdict,passed,clauses_json,run_at) VALUES (?,?,41,'soroban-guard','0.0.0-fixture','pass',1,'[]','2026-11-21T00:00:00Z')`, v.id, v.hash); err != nil {
 			t.Fatal(err)
 		}
+	}
+	tx, err = w.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueueWasmFetch(ctx, strings.Repeat("f", 64), fixtureLast, "snapshot fetch failure", "2026-11-21T00:00:30Z"); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
 	}
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
@@ -436,5 +449,192 @@ func TestSnapshotDocsMatch(t *testing.T) {
 	out := append(append(append([]byte{}, doc[:start]...), want...), doc[end+len(docsEnd):]...)
 	if err := os.WriteFile(apiDocPath, out, 0o600); err != nil { // #nosec G703 -- fixed repository path, only with -update
 		t.Fatal(err)
+	}
+}
+
+// TestExportV010CompatibilityFixture writes the deterministic fixture database
+// and request identifiers for scripts/record-v0.1.0-api.sh. The release
+// binary reads this database after the script sets its schema marker to v2.
+func TestExportV010CompatibilityFixture(t *testing.T) {
+	dir := os.Getenv("SEP47IDX_COMPAT_FIXTURE_DIR")
+	if dir == "" {
+		t.Skip("set SEP47IDX_COMPAT_FIXTURE_DIR to export the release fixture")
+	}
+	f := buildSnapshotFixture(t)
+	if err := f.server.options.Store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil { // #nosec G703 -- output path is supplied by the local recording script
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		src, dst := f.database+suffix, filepath.Join(dir, "fixture.db")+suffix
+		data, err := os.ReadFile(src) // #nosec G304 -- source is in the test's t.TempDir()
+		if errors.Is(err, os.ErrNotExist) && suffix != "" {
+			continue
+		}
+		if err != nil {
+			t.Fatalf("read fixture database %s: %v", suffix, err)
+		}
+		if err := os.WriteFile(dst, data, 0o600); err != nil { // #nosec G703 -- destination is under the script's temporary directory
+			t.Fatalf("write fixture database %s: %v", suffix, err)
+		}
+	}
+	manifest := map[string]string{
+		"token": f.token, "upgraded": f.upgraded, "unknown": f.unknown,
+		"full_hash": f.fullHash, "partial_hash": f.partialHash,
+	}
+	data, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), append(data, '\n'), 0o600); err != nil { // #nosec G703 -- destination is under the script's temporary directory
+		t.Fatal(err)
+	}
+}
+
+func TestV010ResponseCompatibility(t *testing.T) {
+	f := buildSnapshotFixture(t)
+	raw, err := os.ReadFile("testdata/v0.1.0/responses.json")
+	if err != nil {
+		t.Fatalf("read v0.1.0 recordings: %v", err)
+	}
+	var recordings map[string]struct {
+		Status int             `json:"status"`
+		Body   json.RawMessage `json:"body"`
+	}
+	if err := json.Unmarshal(raw, &recordings); err != nil {
+		t.Fatalf("decode v0.1.0 recordings: %v", err)
+	}
+	cases := map[string]snapshotCase{}
+	for _, tc := range snapshotCases(f) {
+		cases[tc.name] = tc
+	}
+	if len(recordings) == 0 {
+		t.Fatal("v0.1.0 recording set is empty")
+	}
+	for name, recorded := range recordings {
+		t.Run(name, func(t *testing.T) {
+			tc, ok := cases[name]
+			if !ok {
+				t.Fatalf("recording %q has no current fixture request", name)
+			}
+			w := httptest.NewRecorder()
+			f.server.ServeHTTP(w, httptest.NewRequest("GET", tc.path, nil))
+			if w.Code != recorded.Status {
+				t.Fatalf("status = %d, v0.1.0 status = %d", w.Code, recorded.Status)
+			}
+			var oldBody, currentBody any
+			if err := json.Unmarshal(recorded.Body, &oldBody); err != nil {
+				t.Fatalf("decode recorded body: %v", err)
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &currentBody); err != nil {
+				t.Fatalf("decode current body: %v", err)
+			}
+			if err := compareJSONTypes(oldBody, currentBody, "$"); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func compareJSONTypes(old, current any, path string) error {
+	switch oldValue := old.(type) {
+	case map[string]any:
+		currentValue, ok := current.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%s: JSON type changed from object to %T", path, current)
+		}
+		if strings.HasSuffix(path, ".matched_variants") {
+			return nil
+		}
+		for key, oldChild := range oldValue {
+			currentChild, exists := currentValue[key]
+			if !exists {
+				return fmt.Errorf("%s.%s: field removed", path, key)
+			}
+			if err := compareJSONTypes(oldChild, currentChild, path+"."+key); err != nil {
+				return err
+			}
+		}
+	case []any:
+		currentValue, ok := current.([]any)
+		if !ok {
+			return fmt.Errorf("%s: JSON type changed from array to %T", path, current)
+		}
+		if len(oldValue) > 0 && len(currentValue) == 0 {
+			return fmt.Errorf("%s: array became empty", path)
+		}
+		for i, oldChild := range oldValue {
+			currentChild, currentIndex, found := correspondingArrayValue(oldChild, i, currentValue)
+			if !found {
+				return fmt.Errorf("%s[%d]: array item removed", path, i)
+			}
+			if err := compareJSONTypes(oldChild, currentChild, fmt.Sprintf("%s[%d]", path, currentIndex)); err != nil {
+				return err
+			}
+		}
+	case nil:
+		if current != nil {
+			return fmt.Errorf("%s: JSON type changed from null to %T", path, current)
+		}
+	case bool:
+		if _, ok := current.(bool); !ok {
+			return fmt.Errorf("%s: JSON type changed from boolean to %T", path, current)
+		}
+	case string:
+		if _, ok := current.(string); !ok {
+			return fmt.Errorf("%s: JSON type changed from string to %T", path, current)
+		}
+	case float64:
+		if _, ok := current.(float64); !ok {
+			return fmt.Errorf("%s: JSON type changed from number to %T", path, current)
+		}
+	default:
+		return fmt.Errorf("%s: unsupported JSON value type %T", path, old)
+	}
+	return nil
+}
+
+func correspondingArrayValue(old any, oldIndex int, current []any) (any, int, bool) {
+	if oldObject, ok := old.(map[string]any); ok {
+		for _, key := range []string{"sep", "contract_id", "wasm_hash", "from_ledger"} {
+			oldID, exists := oldObject[key]
+			if !exists {
+				continue
+			}
+			for i, item := range current {
+				currentObject, ok := item.(map[string]any)
+				if ok && currentObject[key] == oldID {
+					return item, i, true
+				}
+			}
+			return nil, -1, false
+		}
+	}
+	index := oldIndex % len(current)
+	return current[index], index, true
+}
+
+func TestCompareJSONTypesAllowsAddedFieldsAndRejectsRemovalOrRetyping(t *testing.T) {
+	tests := []struct {
+		name    string
+		old     any
+		current any
+		wantErr bool
+	}{
+		{"added field", map[string]any{"id": "C..."}, map[string]any{"id": "C...", "new": true}, false},
+		{"removed field", map[string]any{"id": "C..."}, map[string]any{}, true},
+		{"changed type", map[string]any{"count": float64(1)}, map[string]any{"count": "1"}, true},
+		{"array element type", []any{map[string]any{"id": "C..."}}, []any{map[string]any{"id": true}}, true},
+		{"removed array object", []any{map[string]any{"contract_id": "C1"}}, []any{map[string]any{"contract_id": "C2"}}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := compareJSONTypes(tt.old, tt.current, "$")
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("compareJSONTypes error = %v, wantErr %t", err, tt.wantErr)
+			}
+		})
 	}
 }

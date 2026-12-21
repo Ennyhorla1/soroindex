@@ -1,0 +1,15 @@
+{
+  "description": "getLatestLedger answers a burst of 5xx (503, 503, 502), then recovers. sync retries with backoff and finishes.",
+  "faults": [
+    { "method": "getLatestLedger", "calls": "1-2", "status": 503 },
+    { "method": "getLatestLedger", "calls": "3", "status": 502 }
+  ],
+  "sync_args": ["--start-ledger", "1"],
+  "expect": {
+    "exit": 0,
+    "last_ledger": 10,
+    "last_protocol": null,
+    "min_calls": { "getLatestLedger": 4 },
+    "log_contains": ["\"msg\":\"rpc retry\"", "\"method\":\"getLatestLedger\""]
+  }
+}

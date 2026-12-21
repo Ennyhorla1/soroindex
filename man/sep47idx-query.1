@@ -1,0 +1,46 @@
+.TH "SEP47IDX-query" "1"
+.SH NAME
+sep47idx-query \- query current contracts by SEP and trust tier
+.SH SYNOPSIS
+.B sep47idx query
+.RI [ options ]
+.SH DESCRIPTION
+query current contracts by SEP and trust tier
+.SH OPTIONS
+.nf
+Usage of query:
+  -all
+        export all remaining pages (requires --csv)
+  -config string
+        path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
+  -csv
+        write CSV
+  -cursor string
+        opaque continuation cursor
+  -db string
+        SQLite database path (env SEP47IDX_DB; default ./data/<network>.db)
+  -implements string
+        comma-separated SEPs required together (AND)
+  -implements-any string
+        comma-separated alternative SEPs (OR)
+  -json
+        print JSON (env SEP47IDX_JSON)
+  -kind string
+        wasm, wasm_ref or sac
+  -limit int
+        page size, 1..500 (default 50)
+  -network string
+        network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK) (default "testnet")
+  -rpc-concurrency int
+        RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY) (default 4)
+  -rpc-header-name string
+        HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME)
+  -rpc-header-value string
+        value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
+  -rpc-timeout duration
+        timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
+  -rpc-url string
+        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -tier string
+        declared, inferred, verified or protocol (default "declared")
+.fi

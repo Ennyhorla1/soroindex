@@ -117,6 +117,16 @@ func runStats(args []string, stdout, stderr io.Writer) int {
 		t := d.Adoption
 		_, err = fmt.Fprintf(stdout, "%s: last indexed ledger %d; %d stored contracts, %d archived\nLive: %d Wasm, %d Wasm references (%d unresolved), %d SAC (protocol)\nDeclared: %d/%d measured contracts, %d/%d used hashes\nUndeclared SEP-41 gap (inferred, %s): %d contracts, %d hashes\nAnomalies: %v\n", d.Network, d.LastLedger, d.TotalContracts, d.ArchivedContracts, t.LiveWasm, t.LiveWasmRef, t.WasmRefUnresolved, t.LiveSAC, t.DeclaringContracts, t.MeasuredContracts, t.DeclaringUsedHashes, t.UsedHashes, rulesets[41], t.GapContracts, t.GapUsedHashes, d.Anomalies)
 		if err == nil {
+			oldest := "none"
+			if d.QueuedWasmFetches > 0 {
+				oldest = "unknown"
+			}
+			if d.OldestQueuedWasmLedger != nil {
+				oldest = fmt.Sprint(*d.OldestQueuedWasmLedger)
+			}
+			_, err = fmt.Fprintf(stdout, "Wasm fetch retry queue: %d; oldest queued ledger: %s\n", d.QueuedWasmFetches, oldest)
+		}
+		if err == nil {
 			if limits != nil {
 				_, err = fmt.Fprintf(stdout, "Limits (recorded by the last sync): %s\n", limits)
 			} else {

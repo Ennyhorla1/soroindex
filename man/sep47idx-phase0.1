@@ -1,0 +1,68 @@
+.TH "SEP47IDX-phase0" "1"
+.SH NAME
+sep47idx-phase0 \- measure SEP-47 adoption and write the adoption report
+.SH SYNOPSIS
+.B sep47idx phase0
+.RI [ options ]
+.SH DESCRIPTION
+measure SEP-47 adoption and write the adoption report
+.SH OPTIONS
+.nf
+Usage of phase0:
+  -config string
+        path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
+  -db string
+        SQLite database path (env SEP47IDX_DB; default ./data/<network>.db)
+  -exec-refs string
+        mainnet: optional Hubble CAP-85 reference CSV (Q3)
+  -hashes string
+        mainnet: Hubble code-hash CSV (Q1 of scripts/hubble-export.sql)
+  -instances string
+        mainnet: Hubble instance CSV (Q2)
+  -json
+        print JSON (env SEP47IDX_JSON)
+  -max-section-bytes value
+        largest custom section parsed, after joining repeats (env SEP47IDX_MAX_SECTION_BYTES; must not exceed --max-wasm-bytes) (default 256KiB)
+  -max-sections int
+        most Wasm sections walked in one module (env SEP47IDX_MAX_SECTIONS; must not exceed --max-wasm-bytes/2) (default 10000)
+  -max-wasm-bytes value
+        largest Wasm module parsed, bytes or a size such as 4MiB (env SEP47IDX_MAX_WASM_BYTES; hard cap 64MiB) (default 1MiB)
+  -max-xdr-base64-bytes value
+        largest base64 XDR string decoded, which bounds ledger metadata (env SEP47IDX_MAX_XDR_BASE64_BYTES; hard cap 256MiB) (default 64MiB)
+  -max-xdr-depth uint
+        XDR nesting depth accepted (env SEP47IDX_MAX_XDR_DEPTH; hard cap 1500) (default 500)
+  -network string
+        network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK) (default "testnet")
+  -out string
+        output directory (default "report/")
+  -page-size uint
+        testnet: ledgers per getLedgers call (1-200) (default 10)
+  -partial-threshold float
+        match.partial_threshold: share of required functions for "partial" (default 0.5)
+  -record-instance-archival string
+        record instance archival measured in a database seeded from <network>-contracts.csv into the summary, then rebuild ADOPTION.md
+  -record-toolchains string
+        record the rsver/rssdkver/cliver census from a database seeded from <network>-contracts.csv into the summary, then rebuild ADOPTION.md
+  -render-only
+        only rebuild <out>/ADOPTION.md from the *-summary.json files already there
+  -rpc-concurrency int
+        RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY) (default 4)
+  -rpc-header-name string
+        HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME)
+  -rpc-header-value string
+        value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
+  -rpc-timeout duration
+        timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
+  -rpc-url string
+        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -rules string
+        load rule files from this directory instead of the embedded set
+  -sample int
+        testnet: contracts to sample (default 2000)
+  -strata int
+        testnet: equal ledger windows across the retention window (default 20)
+  -top-hashes int
+        rank this many Wasm hashes by contract count in ADOPTION.md, 1..100 (default 10)
+  -verify-db string
+        compare <out>/<network>-summary.json with a database seeded from <network>-contracts.csv; exit 1 on any difference
+.fi

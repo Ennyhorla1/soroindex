@@ -375,9 +375,12 @@ func (s *Store) VersionChanges(ctx context.Context, after uint32, limit int) ([]
 		return nil, ErrBadQuery
 	}
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT cv.contract_id, cv.wasm_hash, cv.from_ledger, cv.to_ledger, cv.exec_ref_owner, cv.exec_ref_tag, c.kind
+		SELECT cv.contract_id, cv.wasm_hash, cv.from_ledger, cv.to_ledger, cv.exec_ref_owner, cv.exec_ref_tag, c.kind,
+		       prev.wasm_hash
 		FROM contract_versions cv
 		JOIN contracts c ON c.contract_id = cv.contract_id
+		LEFT JOIN contract_versions prev
+		       ON prev.contract_id = cv.contract_id AND prev.to_ledger = cv.from_ledger
 		WHERE cv.from_ledger > ?
 		ORDER BY cv.from_ledger, cv.contract_id
 		LIMIT ?`, after, limit)
@@ -387,14 +390,12 @@ func (s *Store) VersionChanges(ctx context.Context, after uint32, limit int) ([]
 	defer func() { _ = rows.Close() }()
 
 	var changes []VersionChange
-	var prevHashMap = map[string]*string{} // track previous hash per contract
-
 	for rows.Next() {
 		var v VersionChange
-		var hash sql.NullString
+		var hash, prev sql.NullString
 		var from, to sql.NullInt64
 		var owner, tag, kind sql.NullString
-		if err := rows.Scan(&v.ContractID, &hash, &from, &to, &owner, &tag, &kind); err != nil {
+		if err := rows.Scan(&v.ContractID, &hash, &from, &to, &owner, &tag, &kind, &prev); err != nil {
 			return nil, err
 		}
 		if hash.Valid {
@@ -413,16 +414,12 @@ func (s *Store) VersionChanges(ctx context.Context, after uint32, limit int) ([]
 			v.ExecRef = &Reference{owner.String, tag.String}
 		}
 
-		// Determine previous hash: if this contract had a prior version in this
-		// result set, use its new hash; otherwise look up the current version
-		// before the window. For simplicity, we use the to_ledger of the
-		// previous version row if present, but since we're ordered by from_ledger,
-		// we can track the last seen new hash for this contract.
-		if prev, ok := prevHashMap[v.ContractID]; ok {
-			v.PreviousHash = prev
-		}
-		if v.NewHash != nil {
-			prevHashMap[v.ContractID] = v.NewHash
+		// The replaced version is the row this one closed: its to_ledger is
+		// this row's from_ledger. It is read by the join, not from earlier
+		// rows of this result, so a client resuming after a ledger still
+		// learns what the first upgrade it sees replaced.
+		if prev.Valid {
+			v.PreviousHash = &prev.String
 		}
 
 		changes = append(changes, v)

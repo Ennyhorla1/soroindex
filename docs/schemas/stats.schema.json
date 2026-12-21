@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soroban-cii.github.io/soroindex/latest/schemas/stats.schema.json",
+  "title": "Stats",
+  "description": "soroindex API response: GET /v1/stats. Generated alongside docs/openapi.yaml components.schemas.Stats and checked against it, and against every golden snapshot and fuzzed response, by go test.",
+  "type": "object",
+  "required": [
+    "network",
+    "adoption",
+    "anomalies",
+    "archived_contracts",
+    "total_contracts",
+    "last_ledger",
+    "last_protocol",
+    "ruleset_versions",
+    "parser_version",
+    "queued_wasm_fetches"
+  ],
+  "properties": {
+    "network": {
+      "type": "string"
+    },
+    "adoption": {
+      "$ref": "#/$defs/Adoption"
+    },
+    "anomalies": {
+      "type": "object",
+      "description": "Anomaly token counts keyed by anomaly code",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "archived_contracts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "total_contracts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "last_ledger": {
+      "type": "integer",
+      "description": "Last indexed ledger",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "last_protocol": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Protocol last_ledger closed under; null before the first sync batch records one"
+    },
+    "ruleset_versions": {
+      "type": "object",
+      "description": "SEP number (as a string key) to the ruleset version its inferred results use",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "parser_version": {
+      "type": "string"
+    },
+    "queued_wasm_fetches": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Wasm fetches waiting to be retried"
+    }
+  },
+  "$defs": {
+    "Adoption": {
+      "type": "object",
+      "description": "Adoption counters over measured contracts and used Wasm hashes; field names are served as written",
+      "required": [
+        "LiveSAC",
+        "LiveWasm",
+        "LiveWasmRef",
+        "WasmRefUnresolved",
+        "MeasuredContracts",
+        "UsedHashes",
+        "DeclaringContracts",
+        "DeclaringUsedHashes",
+        "SEP41ByContract",
+        "SEP41ByUsedHash",
+        "GapContracts",
+        "GapUsedHashes"
+      ],
+      "properties": {
+        "LiveSAC": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "LiveWasm": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "LiveWasmRef": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "WasmRefUnresolved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "MeasuredContracts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "UsedHashes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "DeclaringContracts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "DeclaringUsedHashes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "SEP41ByContract": {
+          "type": "object",
+          "description": "SEP-41 inferred status to measured contracts",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "SEP41ByUsedHash": {
+          "type": "object",
+          "description": "SEP-41 inferred status to used Wasm hashes",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "GapContracts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "GapUsedHashes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

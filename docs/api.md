@@ -42,17 +42,9 @@ not passed to handlers that otherwise reject query parameters.
 
 ## Queries and pagination
 
-| Endpoint | Parameters and result |
-| --- | --- |
-| `/v1/contracts` | `implements` is a comma list with AND; `implements_any` is OR. Both together require the AND list and at least one OR entry. `tier` is declared (default), inferred, verified or protocol; `kind` is wasm, wasm_ref or sac. `archived` is `true` (archived only) or `false` (live only, default). `exec_ref_owner` filters by CAP-85 executable reference owner contract ID. `/contracts` is an alias. `ids` switches to a bulk lookup; see below. |
-| `/v1/contracts/{id}` | Fixed contract detail, all version ranges, claims, archival and executable reference. Takes only `network`. |
-| `/v1/contracts/{id}/history` | Claims for each version. Accepts `limit` and `cursor`. |
-| `/v1/wasm/{hash}` | Metadata, declarations, anomalies and matches; current live users accept `limit` and `cursor`. |
-| `/v1/seps` | Distinct live contract counts per SEP and tier; accepts `limit` and `cursor`. |
-| `/v1/stats` | Stored adoption, undeclared gap, anomaly token counts, archival, last indexed ledger and its protocol (`last_protocol`). Takes only `network`. |
-| `/v1/stats/toolchains` | Rust, soroban-sdk and Stellar CLI versions from stored meta, with declaration and SEP-41 match rates per version. Takes only `network`. |
-| `/v1/health` | Network, stored last ledger, fresh RPC tip, lag, and `last_protocol`. Takes only `network`. |
-| `/v1/events/upgrades` | Server-Sent Events stream of contract version upgrades. Query: `since` (ledger number, optional) to replay from that ledger. `Last-Event-ID` header also supported for resume. Events have `id=<ledger>` and `data=<VersionChange JSON>`. Connection limits and idle timeouts follow server settings. Takes only `network`. |
+Every endpoint, its parameters, responses and response fields are listed in
+the [reference](#reference) below, which is generated from
+[openapi.yaml](openapi.yaml).
 
 Pages default to 50 rows, at most 500. Pass `next_cursor` back unchanged with the
 same filters; null means the end. Cursors are opaque base64url values. History
@@ -170,6 +162,575 @@ stored `meta_json`.
 The `wasm_ref` detail carries `{owner, tag}`. Unresolved references have a null
 Wasm hash and no fabricated claims. Archival preserves details and history while
 excluding the contract from live lists and counts.
+
+<!-- BEGIN API reference: generated from docs/openapi.yaml by `make api-reference`; do not edit by hand -->
+## Reference
+
+This section is generated from [openapi.yaml](openapi.yaml) (OpenAPI 3.1.0). Edit the spec, then run `make api-reference`; CI fails when this section and the spec disagree.
+
+| Endpoint | Summary |
+| --- | --- |
+| `GET /v1/contracts` | List contracts satisfying the given filters |
+| `GET /contracts` | Alias for /v1/contracts |
+| `GET /v1/contracts/{id}` | Retrieve full detail for one contract |
+| `GET /v1/contracts/{id}/history` | Claims for every Wasm version of a contract |
+| `GET /v1/wasm/{hash}` | Parsed meta, claims, anomalies, and interface matches for one Wasm hash |
+| `GET /v1/seps` | Live contract counts per SEP number and trust tier |
+| `GET /v1/stats` | Stored adoption numbers, anomalies, and sync state |
+| `GET /v1/stats/toolchains` | Toolchain versions of the measured code, with declaration and SEP-41 match rates |
+| `GET /v1/health` | Network, last indexed ledger, fresh RPC tip, and sync lag |
+| `GET /v1/events/upgrades` | Server-Sent Events stream of contract version upgrades |
+
+### `GET /v1/contracts`
+
+List contracts satisfying the given filters.
+
+Returns current (non-archived) contracts unless `archived` says otherwise. The `tier`
+parameter selects the evidence level. `implements` requires every listed SEP (AND);
+`implements_any` requires at least one (OR). Both together require the AND list and at
+least one OR entry. `ids` switches to a bulk lookup of up to 100 contracts and cannot be
+combined with any other parameter except `network`. `/contracts` is an alias for this
+endpoint.
+
+| Parameter | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `implements` | query | string; example `41` | no | Comma-separated SEP numbers; contract must implement all of them (AND) |
+| `implements_any` | query | string; example `41,46` | no | Comma-separated SEP numbers; contract must implement at least one (OR) |
+| `tier` | query | string: `declared`, `inferred`, `verified`, `protocol`; default `declared` | no | Trust tier to query. Default is `declared`. |
+| `kind` | query | string: `wasm`, `wasm_ref`, `sac` | no | Filter by executable kind |
+| `archived` | query | string: `true`, `false`; default `false` | no | `true` lists archived contracts only; `false` (the default) lists live contracts only |
+| `exec_ref_owner` | query | string; pattern `^C[A-Z2-7]{55}$` | no | Only contracts whose CAP-85 executable reference is owned by this contract (full C… strkey) |
+| `expiring_before` | query | integer; 0 to 4294967295 | no | Only contracts whose `live_until_ledger` is less than this ledger, that is, archived before it |
+| `limit` | query | integer; 1 to 500; default `50` | no | Page size, 1–500. Default 50. |
+| `cursor` | query | string | no | Opaque base64url continuation token from `next_cursor` |
+| `ids` | query | string | no | Comma-separated contract IDs (full C… strkeys) for a bulk lookup, at most 100. One invalid entry fails the request with 400 naming its 1-based position. Duplicates collapse to their first position. |
+| `network` | query | string: `mainnet`, `testnet` | no | `mainnet` or `testnet`. Required, exactly once, when the server was started with more than one database; a single-network server also accepts its own name. |
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Page of matching contracts, or the bulk lookup result when `ids` is given | `ContractPage` or `ContractLookup` |
+| 400 | Invalid parameter or cursor | `Error` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+
+### `GET /contracts`
+
+Alias for /v1/contracts.
+
+Same handler, parameters and responses as `/v1/contracts`.
+
+| Parameter | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `implements` | query | string; example `41` | no | Comma-separated SEP numbers; contract must implement all of them (AND) |
+| `implements_any` | query | string; example `41,46` | no | Comma-separated SEP numbers; contract must implement at least one (OR) |
+| `tier` | query | string: `declared`, `inferred`, `verified`, `protocol`; default `declared` | no | Trust tier to query. Default is `declared`. |
+| `kind` | query | string: `wasm`, `wasm_ref`, `sac` | no | Filter by executable kind |
+| `archived` | query | string: `true`, `false`; default `false` | no | `true` lists archived contracts only; `false` (the default) lists live contracts only |
+| `exec_ref_owner` | query | string; pattern `^C[A-Z2-7]{55}$` | no | Only contracts whose CAP-85 executable reference is owned by this contract (full C… strkey) |
+| `expiring_before` | query | integer; 0 to 4294967295 | no | Only contracts whose `live_until_ledger` is less than this ledger, that is, archived before it |
+| `limit` | query | integer; 1 to 500; default `50` | no | Page size, 1–500. Default 50. |
+| `cursor` | query | string | no | Opaque base64url continuation token from `next_cursor` |
+| `ids` | query | string | no | Comma-separated contract IDs (full C… strkeys) for a bulk lookup, at most 100. One invalid entry fails the request with 400 naming its 1-based position. Duplicates collapse to their first position. |
+| `network` | query | string: `mainnet`, `testnet` | no | `mainnet` or `testnet`. Required, exactly once, when the server was started with more than one database; a single-network server also accepts its own name. |
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Page of matching contracts, or the bulk lookup result when `ids` is given | `ContractPage` or `ContractLookup` |
+| 400 | Invalid parameter or cursor | `Error` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+
+### `GET /v1/contracts/{id}`
+
+Retrieve full detail for one contract.
+
+Returns the contract's current claims across all tiers, its full version history,
+archival status, and executable reference when `kind` is `wasm_ref`.
+Takes only `network`.
+
+| Parameter | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | string; pattern `^C[A-Z2-7]{55}$` | yes | Full C… strkey (56 characters) |
+| `network` | query | string: `mainnet`, `testnet` | no | `mainnet` or `testnet`. Required, exactly once, when the server was started with more than one database; a single-network server also accepts its own name. |
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Contract detail | `ContractDetail` |
+| 400 | Invalid parameter or cursor | `Error` |
+| 404 | Resource not found | `Error` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+
+### `GET /v1/contracts/{id}/history`
+
+Claims for every Wasm version of a contract.
+
+Returns each version range with the claims active at that time. Old verifications
+appear with `stale: true`. Pagination is scoped to the contract.
+
+| Parameter | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `id` | path | string; pattern `^C[A-Z2-7]{55}$` | yes | Full C… strkey (56 characters) |
+| `limit` | query | integer; 1 to 500; default `50` | no | Page size, 1–500. Default 50. |
+| `cursor` | query | string | no | Opaque base64url continuation token from `next_cursor` |
+| `network` | query | string: `mainnet`, `testnet` | no | `mainnet` or `testnet`. Required, exactly once, when the server was started with more than one database; a single-network server also accepts its own name. |
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Paged version history | `HistoryDetail` |
+| 400 | Invalid parameter or cursor | `Error` |
+| 404 | Resource not found | `Error` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+
+### `GET /v1/wasm/{hash}`
+
+Parsed meta, claims, anomalies, and interface matches for one Wasm hash.
+
+`limit` and `cursor` page through `contracts`, the current live users of the Wasm.
+
+| Parameter | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `hash` | path | string; pattern `^[0-9a-f]{64}$` | yes | 64 lowercase hex characters |
+| `limit` | query | integer; 1 to 500; default `50` | no | Page size, 1–500. Default 50. |
+| `cursor` | query | string | no | Opaque base64url continuation token from `next_cursor` |
+| `network` | query | string: `mainnet`, `testnet` | no | `mainnet` or `testnet`. Required, exactly once, when the server was started with more than one database; a single-network server also accepts its own name. |
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Wasm evidence record | `WasmDetail` |
+| 400 | Invalid parameter or cursor | `Error` |
+| 404 | Resource not found | `Error` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+
+### `GET /v1/seps`
+
+Live contract counts per SEP number and trust tier.
+
+| Parameter | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `limit` | query | integer; 1 to 500; default `50` | no | Page size, 1–500. Default 50. |
+| `cursor` | query | string | no | Opaque base64url continuation token from `next_cursor` |
+| `network` | query | string: `mainnet`, `testnet` | no | `mainnet` or `testnet`. Required, exactly once, when the server was started with more than one database; a single-network server also accepts its own name. |
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | SEP count rows | `SepPage` |
+| 400 | Invalid parameter or cursor | `Error` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+
+### `GET /v1/stats`
+
+Stored adoption numbers, anomalies, and sync state.
+
+Stored adoption, undeclared gap, anomaly token counts, archival, the last indexed
+ledger and its protocol. Takes only `network`.
+
+| Parameter | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `network` | query | string: `mainnet`, `testnet` | no | `mainnet` or `testnet`. Required, exactly once, when the server was started with more than one database; a single-network server also accepts its own name. |
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Adoption statistics | `Stats` |
+| 400 | Invalid parameter or cursor | `Error` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+
+### `GET /v1/stats/toolchains`
+
+Toolchain versions of the measured code, with declaration and SEP-41 match rates.
+
+Buckets the measured code (the same population as `adoption` in `/v1/stats`) by the
+`rsver`, `rssdkver` and `cliver` meta values the Soroban toolchain writes, counting
+unique Wasm hashes and live contracts side by side. Takes only `network`.
+
+| Parameter | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `network` | query | string: `mainnet`, `testnet` | no | `mainnet` or `testnet`. Required, exactly once, when the server was started with more than one database; a single-network server also accepts its own name. |
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Toolchain distribution | `ToolchainStats` |
+| 400 | Invalid parameter or cursor | `Error` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+
+### `GET /v1/health`
+
+Network, last indexed ledger, fresh RPC tip, and sync lag.
+
+Reads the stored last ledger and asks the RPC for its tip on every request.
+`status: ok` means both could be read; it does not assert a lag target.
+Takes only `network`.
+
+| Parameter | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `network` | query | string: `mainnet`, `testnet` | no | `mainnet` or `testnet`. Required, exactly once, when the server was started with more than one database; a single-network server also accepts its own name. |
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Health record | `Health` |
+| 400 | Invalid parameter or cursor | `Error` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+| 503 | The RPC tip cannot be read, or is behind the index | `Error` |
+
+### `GET /v1/events/upgrades`
+
+Server-Sent Events stream of contract version upgrades.
+
+Each event has `id` set to its ledger and `data` set to a `VersionChange` as JSON.
+Resume with `since` or the `Last-Event-ID` header; the header takes precedence.
+Connection limits and idle timeouts follow the server's settings.
+
+| Parameter | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `since` | query | integer; 0 to 4294967295 | no | Replay upgrades from after this ledger |
+| `Last-Event-ID` | header | string | no | The last event `id` received; resumes after that ledger and takes precedence over `since` |
+| `network` | query | string: `mainnet`, `testnet` | no | `mainnet` or `testnet`. Required, exactly once, when the server was started with more than one database; a single-network server also accepts its own name. |
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Event stream | `VersionChange` events (`text/event-stream`) |
+| 400 | Invalid parameter or cursor | `Error` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+
+### Response schemas
+
+Fields marked required are always present; an optional field may be absent. A type ending in "or null" is present with a null value when there is nothing to report.
+
+#### `ContractSummary`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `contract_id` | string | yes | C… strkey |
+| `kind` | string: `wasm`, `wasm_ref`, `sac` | yes |  |
+| `wasm_hash` | string or null | yes | 64 lowercase hex characters; null for SAC or unresolved wasm_ref |
+| `exec_ref` | `ExecRef` or null | yes | CAP-85 executable reference; null unless kind is wasm_ref |
+| `archived` | boolean | yes |  |
+
+#### `ExecRef`
+
+CAP-85 executable reference; null unless kind is wasm_ref
+
+Type: object or null.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `owner` | string | yes |  |
+| `tag` | string | yes |  |
+
+#### `ContractPage`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `contracts` | array of `ContractSummary` | yes |  |
+| `next_cursor` | string or null | yes | Opaque cursor for the next page; null on the last |
+| `parser_version` | string | yes |  |
+| `tier` | string: `declared`, `inferred`, `verified`, `protocol` | yes |  |
+| `ruleset_versions` | object of string | no | Present when tier is `inferred`; maps SEP number to ruleset version |
+
+#### `ContractLookup`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `contracts` | array of `ContractSummary` | yes | Found contracts in request order, archived ones included with `archived` true |
+| `not_found` | array of string | yes | Every requested ID the index does not know |
+| `parser_version` | string | yes |  |
+| `as_of_ledger` | integer (int64) | yes |  |
+
+#### `Signature`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `inputs` | array of string | yes | Canonical input type names, in order |
+| `outputs` | array of string | yes | Canonical output type names |
+
+#### `Mismatch`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `fn` | string | yes |  |
+| `reason` | string: `types`, `duplicate` | yes | `types`: present with other types; `duplicate`: present more than once |
+| `optional` | boolean | no | Present and true only for an optional function |
+| `expected` | `Signature` | yes |  |
+| `actual` | `Signature` | yes |  |
+
+#### `InferredDetail`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `status` | string: `match`, `partial`, `mismatch`, `no_spec` | yes |  |
+| `ruleset_version` | string | yes |  |
+| `missing` | array of string | yes |  |
+| `mismatched` | array of `Mismatch` | yes |  |
+| `matched_version` | string or null | yes | Newest ruleset version of the SEP this interface matches in full; null when none does |
+
+#### `VerificationDetail`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `verdict` | string: `pass`, `fail`, `unverifiable` | yes |  |
+| `tool` | string | yes |  |
+| `tool_version` | string | yes |  |
+| `run_at` | string (date-time) | yes |  |
+| `stale` | boolean | yes |  |
+
+#### `ClaimDetail`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `sep` | integer | yes |  |
+| `declared` | boolean | yes |  |
+| `inferred` | `InferredDetail` or null | yes |  |
+| `verified` | `VerificationDetail` or null | yes | null when no verification has run; stale when the Wasm changed since |
+| `protocol` | boolean | yes |  |
+| `source` | string | yes |  |
+| `anomaly` | string or null | yes |  |
+
+#### `VersionSummary`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `wasm_hash` | string or null | yes |  |
+| `from_ledger` | integer (int64) | yes |  |
+| `to_ledger` | integer (int64) or null | yes | null while this version is current |
+| `exec_ref` | `ExecRef` or null | yes | CAP-85 executable reference; null unless kind is wasm_ref |
+| `created_tx_hash` | string | no | Transaction that created the contract, when recorded |
+| `created_source_account` | string | no | Source account of that transaction, when recorded |
+
+#### `ContractDetail`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `contract_id` | string | yes |  |
+| `network` | string | yes |  |
+| `kind` | string: `wasm`, `wasm_ref`, `sac` | yes |  |
+| `wasm_hash` | string or null | yes |  |
+| `exec_ref` | `ExecRef` or null | yes | CAP-85 executable reference; null unless kind is wasm_ref |
+| `archived` | boolean | yes |  |
+| `claims` | array of `ClaimDetail` | yes |  |
+| `history` | array of `VersionSummary` | yes |  |
+| `parser_version` | string | yes |  |
+| `as_of_ledger` | integer (int64) | yes |  |
+
+#### `HistoryVersion`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `wasm_hash` | string or null | yes |  |
+| `from_ledger` | integer (int64) | yes |  |
+| `to_ledger` | integer (int64) or null | yes | null while this version is current |
+| `exec_ref` | `ExecRef` or null | yes | CAP-85 executable reference; null unless kind is wasm_ref |
+| `created_tx_hash` | string | no | Transaction that created the contract, when recorded |
+| `created_source_account` | string | no | Source account of that transaction, when recorded |
+| `claims` | array of `ClaimDetail` | yes |  |
+
+#### `HistoryDetail`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `contract_id` | string | yes |  |
+| `network` | string | yes |  |
+| `history` | array of `HistoryVersion` | yes |  |
+| `parser_version` | string | yes |  |
+| `as_of_ledger` | integer (int64) | yes |  |
+| `next_cursor` | string or null | yes |  |
+
+#### `Coverage`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `required_ok` | integer | yes |  |
+| `optional_ok` | integer | yes |  |
+| `extra` | integer | yes |  |
+
+#### `InterfaceMatch`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `sep` | integer | yes |  |
+| `ruleset_version` | string | yes |  |
+| `status` | string: `match`, `partial`, `mismatch`, `no_spec` | yes |  |
+| `ok_count` | integer | yes |  |
+| `missing` | array of string | yes |  |
+| `mismatched` | array of `Mismatch` | yes |  |
+| `matched_variants` | object of string | yes |  |
+| `extra` | array of string | no | Spec functions no rule mentions; present when the functions are stored |
+| `coverage` | `Coverage` | no |  |
+| `matched_version` | string or null | yes | Newest ruleset version this interface matches in full; null when none does |
+
+#### `MetaKV`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `key` | string | yes |  |
+| `value` | string | yes |  |
+
+#### `WasmClaim`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `sep` | integer | yes |  |
+| `source` | string | yes |  |
+| `raw_token` | string | yes |  |
+| `anomaly` | string or null | yes |  |
+
+#### `WasmAnomaly`
+
+A token that produced no claim
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `raw_token` | string | yes |  |
+| `anomaly` | string | yes |  |
+
+#### `WasmDetail`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `wasm_hash` | string | yes |  |
+| `meta` | array of `MetaKV` or null | yes | Every contractmetav0 entry; null when the Wasm has none recorded |
+| `claims` | array of `WasmClaim` | yes |  |
+| `anomalies` | array of `WasmAnomaly` | yes |  |
+| `interface_matches` | array of `InterfaceMatch` | yes |  |
+| `contracts` | array of `ContractSummary` | yes |  |
+| `next_cursor` | string or null | yes |  |
+| `parse_status` | string: `ok`, `partial`, `error`, `archived` | yes |  |
+| `parse_error` | string or null | yes |  |
+| `parser_version` | string | yes |  |
+| `interface_version` | integer or null | yes | Protocol the code was built against, from contractenvmetav0; null when absent or unreadable |
+| `interface_prerelease` | integer or null | yes | Pre-release number from contractenvmetav0; null when absent or unreadable |
+| `as_of_ledger` | integer (int64) | yes |  |
+
+#### `SepRow`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `sep` | integer | yes |  |
+| `declared` | integer | yes |  |
+| `inferred` | integer | yes |  |
+| `verified` | integer | yes |  |
+| `protocol` | integer | yes |  |
+
+#### `SepPage`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `seps` | array of `SepRow` | yes |  |
+| `next_cursor` | string or null | yes |  |
+| `ruleset_versions` | object of string | yes |  |
+| `parser_version` | string | yes |  |
+| `as_of_ledger` | integer (int64) | yes |  |
+
+#### `Adoption`
+
+Adoption counters over measured contracts and used Wasm hashes; field names are served as written
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `LiveSAC` | integer | yes |  |
+| `LiveWasm` | integer | yes |  |
+| `LiveWasmRef` | integer | yes |  |
+| `WasmRefUnresolved` | integer | yes |  |
+| `MeasuredContracts` | integer | yes |  |
+| `UsedHashes` | integer | yes |  |
+| `DeclaringContracts` | integer | yes |  |
+| `DeclaringUsedHashes` | integer | yes |  |
+| `SEP41ByContract` | object of integer | yes | SEP-41 inferred status to measured contracts |
+| `SEP41ByUsedHash` | object of integer | yes | SEP-41 inferred status to used Wasm hashes |
+| `GapContracts` | integer | yes |  |
+| `GapUsedHashes` | integer | yes |  |
+
+#### `Stats`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `network` | string | yes |  |
+| `adoption` | `Adoption` | yes | Adoption counters over measured contracts and used Wasm hashes; field names are served as written |
+| `anomalies` | object of integer | yes | Anomaly token counts keyed by anomaly code |
+| `archived_contracts` | integer | yes |  |
+| `total_contracts` | integer | yes |  |
+| `last_ledger` | integer (int64) | yes |  |
+| `last_protocol` | integer or null | yes | Protocol version `last_ledger` closed under; null before the first sync batch records one |
+| `ruleset_versions` | object of string | yes |  |
+| `parser_version` | string | yes |  |
+| `queued_wasm_fetches` | integer | yes | Wasm fetches waiting to be retried |
+| `oldest_queued_wasm_ledger` | integer (int64) or null | yes | Lowest first-failure ledger among queued Wasm fetches; null when the queue is empty or any queued entry has an unknown originating ledger |
+
+#### `ToolchainStats`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `network` | string | yes |  |
+| `measured_hashes` | integer | yes |  |
+| `measured_contracts` | integer | yes |  |
+| `toolchains` | object of array of `ToolchainBucket` | yes | Buckets keyed by meta key (`rsver`, `rssdkver`, `cliver`) |
+| `sep41_ruleset_version` | string or null | yes | SEP-41 rule file the match counts use; null when none is loaded |
+| `parser_version` | string | yes |  |
+| `as_of_ledger` | integer (int64) | yes |  |
+
+#### `ToolchainBucket`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `version` | string | yes | Value as written, including any `#commit` suffix; `unknown` or `multiple` when there is no single usable value |
+| `hashes` | integer | yes |  |
+| `contracts` | integer | yes |  |
+| `declaring_hashes` | integer | yes |  |
+| `declaring_contracts` | integer | yes |  |
+| `sep41_match_hashes` | integer | yes |  |
+| `sep41_match_contracts` | integer | yes |  |
+| `declaring_pct_by_hash` | number | yes | Percentage of the bucket's hashes, rounded to two decimals |
+| `declaring_pct_by_contract` | number | yes |  |
+| `sep41_match_pct_by_hash` | number | yes |  |
+| `sep41_match_pct_by_contract` | number | yes |  |
+
+#### `Health`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `status` | string: `ok`, `initializing` | yes | `initializing` until the first ledger is indexed |
+| `network` | string | yes |  |
+| `last_ledger` | integer (int64) | yes |  |
+| `latest_ledger` | integer (int64) | yes |  |
+| `lag` | integer (int64) | yes |  |
+| `last_protocol` | integer or null | yes | Protocol version `last_ledger` closed under; null before the first sync batch records one |
+
+#### `VersionChange`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `contract_id` | string | yes |  |
+| `previous_wasm_hash` | string or null | yes |  |
+| `new_wasm_hash` | string or null | yes |  |
+| `ledger` | integer (int64) | yes |  |
+| `kind` | string: `wasm`, `wasm_ref`, `sac` | yes |  |
+| `exec_ref` | `ExecRef` or null | yes | CAP-85 executable reference; null unless kind is wasm_ref |
+
+#### `Error`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `error` | object | yes |  |
+
+### Errors
+
+Every error response has an `Error` body, `{"error":{"code":"...","message":"..."}}`. The `code` is one of `not_found`, `bad_request`, `rate_limited`, `internal`. Match on `code`; `message` is free text.
+
+| Status | Meaning | Returned by |
+| --- | --- | --- |
+| 400 | Invalid parameter or cursor | every endpoint |
+| 404 | Resource not found | `GET /v1/contracts/{id}`, `GET /v1/contracts/{id}/history`, `GET /v1/wasm/{hash}` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | every endpoint |
+| 500 | Internal server error | every endpoint |
+| 503 | The RPC tip cannot be read, or is behind the index | `GET /v1/health` |
+
+<!-- END API reference -->
 
 ## Real testnet captures
 
@@ -630,8 +1191,8 @@ GET /v1/contracts?implements=41&tier=inferred
   "ruleset_versions": {
     "40": "sep40-v0.1.0",
     "41": "sep41-v0.5.2",
-    "50": "sep50-v0.1.0",
-    "56": "sep56-v0.1.2"
+    "50": "sep50-v0.2.0",
+    "56": "sep56-v0.1.2-r1"
   }
 }
 ```
@@ -758,7 +1319,7 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACHTU
       "declared": false,
       "inferred": {
         "status": "mismatch",
-        "ruleset_version": "sep50-v0.1.0",
+        "ruleset_version": "sep50-v0.2.0",
         "missing": [
           "approve_for_all",
           "get_approved",
@@ -864,7 +1425,7 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACHTU
       "declared": false,
       "inferred": {
         "status": "mismatch",
-        "ruleset_version": "sep56-v0.1.2",
+        "ruleset_version": "sep56-v0.1.2-r1",
         "missing": [
           "convert_to_assets",
           "convert_to_shares",
@@ -988,7 +1549,7 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPWAU
       "declared": false,
       "inferred": {
         "status": "mismatch",
-        "ruleset_version": "sep50-v0.1.0",
+        "ruleset_version": "sep50-v0.2.0",
         "missing": [
           "approve_for_all",
           "get_approved",
@@ -1094,7 +1655,7 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPWAU
       "declared": false,
       "inferred": {
         "status": "mismatch",
-        "ruleset_version": "sep56-v0.1.2",
+        "ruleset_version": "sep56-v0.1.2-r1",
         "missing": [
           "convert_to_assets",
           "convert_to_shares",
@@ -1226,7 +1787,7 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "declared": false,
           "inferred": {
             "status": "mismatch",
-            "ruleset_version": "sep50-v0.1.0",
+            "ruleset_version": "sep50-v0.2.0",
             "missing": [
               "approve_for_all",
               "get_approved",
@@ -1332,7 +1893,7 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "declared": false,
           "inferred": {
             "status": "mismatch",
-            "ruleset_version": "sep56-v0.1.2",
+            "ruleset_version": "sep56-v0.1.2-r1",
             "missing": [
               "convert_to_assets",
               "convert_to_shares",
@@ -1435,7 +1996,7 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "declared": false,
           "inferred": {
             "status": "mismatch",
-            "ruleset_version": "sep50-v0.1.0",
+            "ruleset_version": "sep50-v0.2.0",
             "missing": [
               "approve_for_all",
               "get_approved",
@@ -1541,7 +2102,7 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "declared": false,
           "inferred": {
             "status": "mismatch",
-            "ruleset_version": "sep56-v0.1.2",
+            "ruleset_version": "sep56-v0.1.2-r1",
             "missing": [
               "burn",
               "burn_from",
@@ -1593,7 +2154,17 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "source": "interface-match",
           "anomaly": null
         }
-      ]
+      ],
+      "changes": {
+        "inferred": {
+          "gained": [
+            41
+          ],
+          "lost": [
+            41
+          ]
+        }
+      }
     }
   ],
   "parser_version": "1",
@@ -1704,7 +2275,7 @@ GET /v1/wasm/2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880
     },
     {
       "sep": 50,
-      "ruleset_version": "sep50-v0.1.0",
+      "ruleset_version": "sep50-v0.2.0",
       "status": "mismatch",
       "ok_count": 2,
       "missing": [
@@ -1817,7 +2388,7 @@ GET /v1/wasm/2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880
     },
     {
       "sep": 56,
-      "ruleset_version": "sep56-v0.1.2",
+      "ruleset_version": "sep56-v0.1.2-r1",
       "status": "mismatch",
       "ok_count": 8,
       "missing": [

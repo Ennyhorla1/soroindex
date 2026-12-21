@@ -165,20 +165,22 @@ type Statistics struct {
 	ParserVersion     string         `json:"parser_version"`
 }
 
-// Totals mirrors the internal Totals for the client.
+// Totals mirrors the internal Totals for the client. /v1/stats serves
+// those counters under their Go field names (LiveSAC, GapContracts, ...),
+// as docs/openapi.yaml documents, so the tags use the same names.
 type Totals struct {
-	LiveSAC             int            `json:"live_sac"`
-	LiveWasm            int            `json:"live_wasm"`
-	LiveWasmRef         int            `json:"live_wasm_ref"`
-	WasmRefUnresolved   int            `json:"wasm_ref_unresolved"`
-	MeasuredContracts   int            `json:"measured_contracts"`
-	UsedHashes          int            `json:"used_hashes"`
-	DeclaringContracts  int            `json:"declaring_contracts"`
-	DeclaringUsedHashes int            `json:"declaring_used_hashes"`
-	SEP41ByContract     map[string]int `json:"sep41_by_contract"`
-	SEP41ByUsedHash     map[string]int `json:"sep41_by_used_hash"`
-	GapContracts        int            `json:"gap_contracts"`
-	GapUsedHashes       int            `json:"gap_used_hashes"`
+	LiveSAC             int            `json:"LiveSAC"`
+	LiveWasm            int            `json:"LiveWasm"`
+	LiveWasmRef         int            `json:"LiveWasmRef"`
+	WasmRefUnresolved   int            `json:"WasmRefUnresolved"`
+	MeasuredContracts   int            `json:"MeasuredContracts"`
+	UsedHashes          int            `json:"UsedHashes"`
+	DeclaringContracts  int            `json:"DeclaringContracts"`
+	DeclaringUsedHashes int            `json:"DeclaringUsedHashes"`
+	SEP41ByContract     map[string]int `json:"SEP41ByContract"`
+	SEP41ByUsedHash     map[string]int `json:"SEP41ByUsedHash"`
+	GapContracts        int            `json:"GapContracts"`
+	GapUsedHashes       int            `json:"GapUsedHashes"`
 }
 
 // ToolchainBucket counts one version of one toolchain key.

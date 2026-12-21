@@ -205,6 +205,11 @@ when a review will take longer than expected.
    tests, lint, rules validation, four static targets and both security scans;
    rerun affected XDR/parser or SQLite invariants. Do not automatically move a
    pre-1.0 SDK across minor versions. Record “no update available” when applicable.
+   When changing `STELLAR_CLI_VERSION` in `.github/workflows/fixtures.yml`,
+   update `STELLAR_CLI_SHA256` from the digest for the exact Linux archive in
+   the official GitHub Releases API, and keep the API asset URL beside the pin.
+   The workflow must download to a file, verify it with `sha256sum --check`,
+   and only then extract it.
 3. Regenerate the adoption report using the CLI reference and Hubble export
    procedure. Mainnet requires an explicit RPC URL and the census inputs; retain
    source dates, ledger, coverage, archive counts, denominators and partial-read
@@ -229,6 +234,12 @@ when a review will take longer than expected.
    it; never delete or rebuild the file to make the check pass. A refusal
    because the write lock is held means sync was still running; stop it and
    rerun, do not retry in a loop.
+
+6. At each release, add an API compatibility recording set captured with the
+   previous released binary, after verifying its published checksum. Keep the
+   recording script and its fixture requests with the snapshots. Run the
+   compatibility test against the new release candidate; it must reject
+   removed fields and changed JSON types while allowing additive fields.
 
 See CONTRIBUTING.md for pinned tooling/checks and docs/cli.md for command flags.
 If a patch raises the language floor or changes public API/schema semantics,

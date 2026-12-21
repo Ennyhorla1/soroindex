@@ -12,6 +12,13 @@ change in a breaking way without a deprecation cycle. New fields and new endpoin
 always allowed; removing or renaming fields, changing tier semantics, or changing
 response shapes are breaking changes.
 
+`TestV010ResponseCompatibility` in `internal/api/snapshot_test.go` checks current
+responses against recordings made with the released v0.1.0 binary. The recordings
+are in `internal/api/testdata/v0.1.0/responses.json`; regenerate them with
+`bash scripts/record-v0.1.0-api.sh`. The script verifies the release archive's
+published SHA-256 checksum before running it. The test allows added fields but
+fails if a recorded field disappears or its JSON type changes.
+
 ## Allowed changes (non-breaking)
 
 These changes may be made without a deprecation period:

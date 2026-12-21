@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soroban-cii.github.io/soroindex/latest/schemas/sep-page.schema.json",
+  "title": "SepPage",
+  "description": "soroindex API response: GET /v1/seps. Generated alongside docs/openapi.yaml components.schemas.SepPage and checked against it, and against every golden snapshot and fuzzed response, by go test.",
+  "type": "object",
+  "required": [
+    "seps",
+    "next_cursor",
+    "ruleset_versions",
+    "parser_version",
+    "as_of_ledger"
+  ],
+  "properties": {
+    "seps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SepRow"
+      }
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ruleset_versions": {
+      "type": "object",
+      "description": "SEP number (as a string key) to the ruleset version its inferred results use",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "parser_version": {
+      "type": "string"
+    },
+    "as_of_ledger": {
+      "type": "integer",
+      "description": "Last indexed ledger",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  },
+  "$defs": {
+    "SepRow": {
+      "type": "object",
+      "required": [
+        "sep",
+        "declared",
+        "inferred",
+        "verified",
+        "protocol"
+      ],
+      "properties": {
+        "sep": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "declared": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "inferred": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "verified": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "protocol": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

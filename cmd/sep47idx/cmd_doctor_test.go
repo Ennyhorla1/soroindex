@@ -2,16 +2,20 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Soroban-CII/soroindex/internal/config"
+	"github.com/Soroban-CII/soroindex/internal/store"
+	"github.com/stellar/go-stellar-sdk/strkey"
 )
 
 func doctorRPC(t *testing.T, passphrase string, latest uint32) *httptest.Server {
@@ -72,7 +76,7 @@ func TestDoctorPassesHealthyIndex(t *testing.T) {
 		t.Fatalf("code = %d, stderr = %s, out = %s", code, errb.String(), out.String())
 	}
 	r := doctorReportOf(t, out.Bytes())
-	if !r.OK || len(r.Checks) != 7 {
+	if !r.OK || len(r.Checks) != 12 {
 		t.Fatalf("report = %+v", r)
 	}
 	for _, c := range r.Checks {
@@ -81,6 +85,149 @@ func TestDoctorPassesHealthyIndex(t *testing.T) {
 		}
 	}
 }
+
+func doctorInconsistencyFixture(t *testing.T) (string, *store.Store) {
+	t.Helper()
+	db := filepath.Join(t.TempDir(), "inconsistent.db")
+	ctx := context.Background()
+	s, err := store.Open(ctx, db, store.Options{Passphrase: config.Testnet.Passphrase})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return db, s
+}
+
+// execRaw runs raw SQL inside the transaction, bypassing Go helpers, to
+// build an inconsistent state directly in SQL (§5.8).
+func execRaw(t *testing.T, tx *store.Tx, q string, args ...any) {
+	t.Helper()
+	if err := tx.Exec(context.Background(), q, args...); err != nil {
+		t.Fatalf("raw SQL %q: %v", q, err)
+	}
+}
+
+func TestDoctorReportsCrossTableInconsistencies(t *testing.T) {
+	db, s := doctorInconsistencyFixture(t)
+	id, err := strkey.Encode(strkey.VersionByteContract, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := strings.Repeat("a", 64)
+	other := strings.Repeat("b", 64)
+	ctx := context.Background()
+
+	tx, err := s.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Contract whose current_wasm_hash has no wasm row.
+	if err := tx.UpsertContract(ctx, store.ContractRow{ID: id, Kind: "wasm", CurrentWasmHash: hash}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if _, err := tx.SetVersion(ctx, store.Version{ContractID: id, WasmHash: hash, FromLedger: 10}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	// Claim for an unknown wasm hash.
+	if err := tx.ReplaceClaims(ctx, other, "sep47-meta", []store.ClaimRow{{SEP: 41, RawToken: "41"}}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	// Match under a ruleset that is not loaded.
+	if err := tx.UpsertMatch(ctx, store.MatchRow{Hash: other, SEP: 99, RulesetVersion: "sep99-v9.9.9", Status: "match",
+		OKCount: 0, MissingJSON: "[]", MismatchedJSON: "[]", MatchedVariantsJSON: "{}", ComputedAt: "2026-01-01T00:00:00Z"}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	// wasm_ref contract whose reference is not in exec_refs.
+	var ownerRaw [32]byte
+	ownerRaw[0] = 90
+	owner, err := strkey.Encode(strkey.VersionByteContract, ownerRaw[:])
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.UpsertContract(ctx, store.ContractRow{ID: owner, Kind: "wasm_ref", ExecRefOwner: owner, ExecRefTag: "v99"}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if _, err := tx.SetVersion(ctx, store.Version{ContractID: owner, ExecRefOwner: owner, ExecRefTag: "v99", FromLedger: 10}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	// Overlapping version ranges for a second contract, built with raw SQL
+	// to bypass the trigger that prevents two current (to_ledger IS NULL) rows.
+	var id2Raw [32]byte
+	id2Raw[0] = 42
+	id2, err := strkey.Encode(strkey.VersionByteContract, id2Raw[:])
+	if err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	execRaw(t, tx, `INSERT INTO contract_versions (contract_id, wasm_hash, from_ledger, to_ledger)
+		VALUES (?, ?, 10, 20)`, id2, hash)
+	execRaw(t, tx, `INSERT INTO contract_versions (contract_id, wasm_hash, from_ledger, to_ledger)
+		VALUES (?, ?, 15, 25)`, id2, other)
+
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("SEP47IDX_DB", db)
+
+	// Build a minimal RPC server so the RPC check passes.
+	srv := doctorRPC(t, config.Testnet.Passphrase, 100)
+	t.Setenv("SEP47IDX_RPC_URL", srv.URL)
+
+	var out, errb bytes.Buffer
+	if code := run([]string{"doctor", "--json"}, &out, &errb); code != exitError {
+		t.Fatalf("code = %d, want %d; stderr = %s, out = %s", code, exitError, errb.String(), out.String())
+	}
+	r := doctorReportOf(t, out.Bytes())
+	if r.OK {
+		t.Fatalf("expected report not OK, got %+v", r)
+	}
+	wantFail := map[string]bool{
+		"contracts-without-wasm":     true,
+		"claims-for-unknown-hashes":  true,
+		"matches-with-unknown-ruleset": true,
+		"wasm-refs-without-exec-ref": true,
+		"overlapping-version-ranges": true,
+	}
+	for _, c := range r.Checks {
+		if wantFail[c.Name] {
+			if c.Status != doctorFail || c.Count != 1 {
+				t.Fatalf("check %s = %s count=%d detail=%q, want fail count=1", c.Name, c.Status, c.Count, c.Detail)
+			}
+		}
+	}
+}
+
+func TestDoctorConsistencyChecksAreReadOnly(t *testing.T) {
+	db, _, _ := readFixture(t)
+	srv := doctorRPC(t, config.Testnet.Passphrase, 12)
+	t.Setenv("SEP47IDX_DB", db)
+	t.Setenv("SEP47IDX_RPC_URL", srv.URL)
+
+	before, err := os.ReadFile(db) // #nosec G304 -- test-owned temp database
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(before)
+	if code := run([]string{"doctor", "--json"}, &bytes.Buffer{}, &bytes.Buffer{}); code != exitOK {
+		t.Fatalf("code = %d", code)
+	}
+	after, err := os.ReadFile(db) // #nosec G304 -- test-owned temp database
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := sha256.Sum256(after); got != sum {
+		t.Fatalf("doctor changed the database: %s != %s", hex.EncodeToString(got[:]), hex.EncodeToString(sum[:]))
+	}
+}
+
 
 func TestDoctorReportsMissingDatabase(t *testing.T) {
 	srv := doctorRPC(t, config.Testnet.Passphrase, 12)

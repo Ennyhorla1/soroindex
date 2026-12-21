@@ -263,6 +263,8 @@ _, err := homeDomainSource.Discover(ctx, wasm, contractRef)
 
 **Check:** Run `sep47idx stats --network testnet` and verify `lag` is small (under 100 ledgers). If lag is large, you have a retention gap.
 
+**Reproduce:** [`retention-moved.json`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios/retention-moved.json), below.
+
 ---
 
 ### Network mismatch
@@ -310,6 +312,8 @@ sep47idx sync: RPC http://127.0.0.1:18545 serves "Test SDF Network ; September 2
 
 **Fix:** Point `SEP47IDX_RPC_URL` (or `--rpc-url`) at an RPC for the same network as `--network` and `--db`.
 
+**Reproduce:** [`wrong-passphrase.json`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios/wrong-passphrase.json), below.
+
 ---
 
 ### Rate limiting
@@ -329,6 +333,69 @@ sep47idx sync: RPC http://127.0.0.1:18545 serves "Test SDF Network ; September 2
 **Cause:** The network moved to a protocol whose ledger metadata the pinned `go-stellar-sdk` cannot decode. Sync stops before writing the batch. The error names the ledger, the protocol and the SDK version.
 
 **Fix:** Update `github.com/stellar/go-stellar-sdk` to a version that supports the network's protocol. Check the go-stellar-sdk CHANGES for protocol version requirements.
+
+**Reproduce:** [`protocol-undecodable.json`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios/protocol-undecodable.json), below.
+
+---
+
+## Reproducing sync failures
+
+[`scripts/fakerpc`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc) serves a scripted RPC node, and each file in [`scripts/fakerpc/scenarios`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios) scripts one failure by method and call count. The [scenario format](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/README.md) is documented next to them. `TestSyncScenarios` runs `sync` against every scenario over real HTTP and checks the exit status, the `--json` error code and what was left in the database, so the examples below stay true.
+
+To reproduce one, start the fake with a scenario and run the command it prints:
+
+```bash
+$ go run ./scripts/fakerpc -addr 127.0.0.1:18545 -scenario scripts/fakerpc/scenarios/retention-moved.json
+$ sep47idx sync --network testnet --db retention-moved.db --rpc-url http://127.0.0.1:18545 --start-ledger 1
+```
+
+The output below was captured on 20 December 2026 from a darwin/arm64 build, one fake per scenario. Port numbers differ per run.
+
+| Scenario | What the node does | What sync does |
+| --- | --- | --- |
+| [`rate-limited.json`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios/rate-limited.json) | `getLedgers` answers 429 with `Retry-After: 1`, twice | waits 1s before each retry, finishes, exit 0 |
+| [`server-errors.json`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios/server-errors.json) | `getLatestLedger` answers 503, 503, 502 | retries with jittered backoff, finishes, exit 0 |
+| [`server-errors-exhausted.json`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios/server-errors-exhausted.json) | `getNetwork` answers 503 on every call | stops after six attempts, exit 1, `rpc_unavailable`, no database created |
+| [`timeouts.json`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios/timeouts.json) | two `getLedgers` responses take 5s, with `--rpc-timeout 250ms` | each attempt times out and is retried, exit 0 |
+| [`retention-moved.json`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios/retention-moved.json) | prunes ledgers below 300 after sync commits 1..200 | keeps 1..200, will not skip 201..299, exit 1, `retention_gap` |
+| [`protocol-upgrade.json`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios/protocol-upgrade.json) | upgrades from protocol 22 to 23 at ledger 6 | logs the change, records `last_protocol` 23, exit 0 |
+| [`protocol-undecodable.json`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios/protocol-undecodable.json) | upgrades to protocol 99 at ledger 201, with metadata the pinned SDK cannot decode | keeps 1..200, writes nothing of the next batch, exit 1 |
+| [`wrong-passphrase.json`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios/wrong-passphrase.json) | serves mainnet | stops before opening the database, exit 1, `network_mismatch` |
+| [`rpc-error.json`](https://github.com/Soroban-CII/soroindex/blob/main/scripts/fakerpc/scenarios/rpc-error.json) | answers the batch fetch with JSON-RPC error -32603 | does not retry it, writes no ledger, exit 1, `internal` |
+
+The retries show in the JSON log on stderr. From `rate-limited.json`, the wait is the server's `Retry-After` (in nanoseconds):
+
+```text
+"msg":"rpc retry","method":"getLedgers","attempt":1,"wait":1000000000,"err":"rpc http error: status 429"
+"msg":"rpc retry","method":"getLedgers","attempt":2,"wait":1000000000,"err":"rpc http error: status 429"
+```
+
+From `timeouts.json`:
+
+```text
+"msg":"rpc retry","method":"getLedgers","attempt":1,"wait":143716797,"err":"Post \"http://127.0.0.1:18553\": context deadline exceeded"
+```
+
+From `protocol-upgrade.json`:
+
+```text
+"msg":"protocol change","ledger":6,"from_protocol":22,"to_protocol":23
+```
+
+The final lines of the failing scenarios:
+
+```text
+# server-errors-exhausted.json
+sep47idx sync: getNetwork: getNetwork: rpc http error: status 503
+# retention-moved.json
+sep47idx sync: resume point is outside RPC retention; seed or backfill the index: last 200, oldest 300
+# protocol-undecodable.json
+sep47idx sync: ledger metadata uses XDR this build cannot decode: ledger 201, protocol 99: upgrade github.com/stellar/go-stellar-sdk (pinned v0.8.0) to a version that supports protocol 99: union LedgerCloseMeta has invalid V (int32) switch value '99'
+# wrong-passphrase.json
+sep47idx sync: RPC http://127.0.0.1:18554 serves "Public Global Stellar Network ; September 2015", not testnet
+# rpc-error.json
+sep47idx sync: getLedgers from 1: getLedgers: rpc error -32603: scripted internal error
+```
 
 ---
 

@@ -1,0 +1,11 @@
+{#- Versioned docs (mike, .github/workflows/docs.yml). Material shows this
+    banner on every version except the default alias, "latest": the dev
+    build of main and older releases. -#}
+{% extends "base.html" %}
+
+{% block outdated %}
+  This is not the documentation of the latest release. It is either
+  <strong>dev</strong>, built from <code>main</code>, which can describe flags
+  and endpoints that no release has yet, or an older release.
+  <a href="{{ '../' ~ base_url }}"><strong>Read the latest release's docs.</strong></a>
+{% endblock %}
