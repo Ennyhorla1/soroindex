@@ -11,6 +11,8 @@ serve the index through the read-only JSON API
 Usage of serve:
   -addr string
         HTTP listen address (default ":8080")
+  -cache-max-age duration
+        max-age of Cache-Control on index reads; keep it at or above the sync --interval; 0 sends no-cache so caches always revalidate (default 10s)
   -config string
         path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
   -cors-allowed-origins string

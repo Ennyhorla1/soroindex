@@ -78,8 +78,19 @@ type syncConf struct {
 	VerifyURL   string `json:"verify_url,omitempty"`
 }
 
+const configUsage = `Usage of config:
+  check [--for serve|sync] [--json] FILE
+    	validate FILE as serve or sync would and print the effective settings
+`
+
 // runConfig dispatches `sep47idx config <subcommand>`; check is the only one.
 func runConfig(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "-help" || args[0] == "--help") {
+		if _, err := io.WriteString(stderr, configUsage); err != nil {
+			return exitError
+		}
+		return exitOK
+	}
 	if len(args) == 0 || args[0] != "check" {
 		errorf(stderr, "usage: sep47idx config check [--for serve|sync] [--json] FILE\n")
 		return exitError
