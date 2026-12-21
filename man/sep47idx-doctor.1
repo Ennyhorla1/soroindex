@@ -1,0 +1,34 @@
+.TH "SEP47IDX-doctor" "1"
+.SH NAME
+sep47idx-doctor \- check the database, RPC, lag, disk and rules, and suggest fixes
+.SH SYNOPSIS
+.B sep47idx doctor
+.RI [ options ]
+.SH DESCRIPTION
+check the database, RPC, lag, disk and rules, and suggest fixes
+.SH OPTIONS
+.nf
+Usage of doctor:
+  -config string
+        path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
+  -db string
+        SQLite database path (env SEP47IDX_DB; default ./data/<network>.db)
+  -json
+        print JSON (env SEP47IDX_JSON)
+  -max-lag uint
+        fail when the index is more than this many ledgers behind; 0 reports lag without failing
+  -min-free-mb uint
+        fail when the database filesystem has less free space than this (default 100)
+  -network string
+        network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK) (default "testnet")
+  -rpc-concurrency int
+        RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY) (default 4)
+  -rpc-header-name string
+        HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME)
+  -rpc-header-value string
+        value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
+  -rpc-timeout duration
+        timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
+  -rpc-url string
+        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+.fi

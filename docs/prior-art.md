@@ -87,13 +87,16 @@ Version 16.1.0, released 2026-09-03. Parses `sep` meta from **one Wasm**: it
 splits on `,`, strips whitespace, deduplicates in first-seen order and skips
 invalid tokens (or raises when `strict=True`).
 
-**Difference:** a per-contract library. Two behaviours differ from this
-project's §5.2 rules, and both are noted for the parser vectors:
+**Difference:** a per-contract library. Three behaviours differ from this
+project's §5.2 rules, and all three are noted for the parser vectors:
 
 - `"041"` is accepted as 41 with no anomaly recorded. Here, lenient mode
   accepts it and records `leading_zero`, and strict mode drops it.
 - `str.isdecimal()` accepts non-ASCII decimal digits, so `"٤١"`
   (Arabic-Indic digits) parses as 41. Here it is `non_numeric`.
+- `str.strip()` removes Unicode whitespace, so `"41"` with a no-break
+  space around it parses as 41. Here only ASCII whitespace is trimmed, and
+  the token is `non_numeric`.
 
 ## Other relevant work found
 

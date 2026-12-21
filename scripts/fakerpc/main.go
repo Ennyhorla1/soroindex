@@ -1,109 +1,57 @@
-// Package main provides a mock RPC server responding to network and ledger queries for offline tests.
+// Command fakerpc serves a scripted Stellar RPC node for offline tests and
+// for reproducing sync failures by hand. Without -scenario it serves
+// testnet ledgers 1..10 with no faults, as the integration workflow's
+// compose-offline job expects. With -scenario it serves one of the files
+// in scripts/fakerpc/scenarios (format: scripts/fakerpc/README.md):
+//
+//	go run ./scripts/fakerpc -addr :8545 -scenario scripts/fakerpc/scenarios/rate-limited.json
 package main
 
 import (
-	"encoding/json"
+	"errors"
 	"flag"
-	"fmt"
 	"log"
+	"net"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
-	"github.com/Soroban-CII/soroindex/internal/config"
-	"github.com/Soroban-CII/soroindex/internal/rpc"
-	"github.com/stellar/go-stellar-sdk/xdr"
+	"github.com/Soroban-CII/soroindex/internal/fakerpc"
 )
 
-func marshalLedgerMeta(seq uint32) (string, error) {
-	meta := xdr.LedgerCloseMeta{
-		V: 0,
-		V0: &xdr.LedgerCloseMetaV0{
-			LedgerHeader: xdr.LedgerHeaderHistoryEntry{
-				Header: xdr.LedgerHeader{
-					LedgerSeq: xdr.Uint32(seq),
-				},
-			},
-		},
-	}
-	return xdr.MarshalBase64(meta)
-}
-
 func main() {
-	addr := flag.String("addr", ":8545", "listen address for recorded RPC")
+	addr := flag.String("addr", ":8545", "listen address")
+	scenarioPath := flag.String("scenario", "", "scenario file to serve; empty serves testnet ledgers 1..10 with no faults")
 	flag.Parse()
 
-	const oldestLedger uint32 = 1
-	const latestLedger uint32 = 10
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			ID     json.RawMessage `json:"id"`
-			Method string          `json:"method"`
-			Params struct {
-				StartLedger uint32 `json:"startLedger"`
-				Pagination  *struct {
-					Limit uint32 `json:"limit"`
-				} `json:"pagination"`
-			} `json:"params"`
+	scenario := fakerpc.Default()
+	if *scenarioPath != "" {
+		b, err := os.ReadFile(*scenarioPath) // #nosec G304 -- operator-supplied scenario path
+		if err != nil {
+			log.Fatal(err)
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, "bad request", http.StatusBadRequest)
-			return
+		if scenario, err = fakerpc.Parse(b); err != nil {
+			log.Fatalf("%s: %v", *scenarioPath, err)
 		}
-		var result any
-		switch req.Method {
-		case "getNetwork":
-			result = rpc.Network{Passphrase: config.Testnet.Passphrase}
-		case "getLatestLedger":
-			result = rpc.LatestLedger{Sequence: latestLedger}
-		case "getLedgers":
-			start := req.Params.StartLedger
-			if start < oldestLedger {
-				start = oldestLedger
-			}
-			limit := uint32(200)
-			if req.Params.Pagination != nil && req.Params.Pagination.Limit > 0 {
-				limit = req.Params.Pagination.Limit
-			}
-			var ledgers []rpc.Ledger
-			for seq, count := start, uint32(0); seq <= latestLedger && count < limit; seq, count = seq+1, count+1 {
-				encoded, err := marshalLedgerMeta(seq)
-				if err != nil {
-					http.Error(w, fmt.Sprintf("marshal meta %d: %v", seq, err), http.StatusInternalServerError)
-					return
-				}
-				ledgers = append(ledgers, rpc.Ledger{Sequence: seq, MetadataXDR: encoded})
-			}
-			result = rpc.LedgersPage{
-				OldestLedger: oldestLedger,
-				LatestLedger: latestLedger,
-				Ledgers:      ledgers,
-			}
-		default:
-			http.Error(w, fmt.Sprintf("unsupported method %s", req.Method), http.StatusBadRequest)
-			return
-		}
+	}
 
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(struct {
-			JSONRPC string          `json:"jsonrpc"`
-			ID      json.RawMessage `json:"id"`
-			Result  any             `json:"result"`
-		}{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Result:  result,
-		})
-	})
-
-	log.Printf("Fake RPC server listening on %s", *addr)
+	// Listening before logging lets -addr name port 0: the log line then
+	// carries the port the system chose, which is how the kill-resume test
+	// finds a fake it started.
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("fakerpc listening on %s: %s", ln.Addr(), scenario.Description)
+	if len(scenario.SyncArgs) > 0 {
+		log.Printf("reproduce with: sep47idx sync --network testnet --db <file> --rpc-url http://<addr> %s", strings.Join(scenario.SyncArgs, " "))
+	}
 	srv := &http.Server{
-		Addr:              *addr,
-		Handler:           mux,
+		Handler:           fakerpc.New(scenario),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
 }

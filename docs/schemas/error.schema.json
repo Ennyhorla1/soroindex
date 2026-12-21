@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soroban-cii.github.io/soroindex/latest/schemas/error.schema.json",
+  "title": "Error",
+  "description": "soroindex API response: Every 4xx and 5xx response. Generated alongside docs/openapi.yaml components.schemas.Error and checked against it, and against every golden snapshot and fuzzed response, by go test.",
+  "type": "object",
+  "required": [
+    "error"
+  ],
+  "properties": {
+    "error": {
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "not_found",
+            "bad_request",
+            "rate_limited",
+            "internal"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "description": "Human-readable; never parse it",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

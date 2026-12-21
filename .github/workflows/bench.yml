@@ -24,7 +24,7 @@ concurrency:
 
 env:
   # Same exact pin as ci.yml; allocation counts are only comparable on one toolchain.
-  GO_VERSION: "1.27.4"
+  GO_VERSION: "1.27.5"
   GOTOOLCHAIN: local
 
 jobs:

@@ -1,0 +1,60 @@
+.TH "SEP47IDX-sync" "1"
+.SH NAME
+sep47idx-sync \- seed the index, sync ledgers or recompute matches
+.SH SYNOPSIS
+.B sep47idx sync
+.RI [ options ]
+.SH DESCRIPTION
+seed the index, sync ledgers or recompute matches
+.SH OPTIONS
+.nf
+Usage of sync:
+  -allow-invocation
+        run claim sources that simulate contract calls (none ship by default)
+  -config string
+        path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
+  -db string
+        SQLite database path (env SEP47IDX_DB; default ./data/<network>.db)
+  -follow
+        poll for new ledgers after catching up
+  -interval duration
+        poll interval when following (default 5s)
+  -json
+        print JSON (env SEP47IDX_JSON)
+  -max-section-bytes value
+        largest custom section parsed, after joining repeats (env SEP47IDX_MAX_SECTION_BYTES; must not exceed --max-wasm-bytes) (default 256KiB)
+  -max-sections int
+        most Wasm sections walked in one module (env SEP47IDX_MAX_SECTIONS; must not exceed --max-wasm-bytes/2) (default 10000)
+  -max-wasm-bytes value
+        largest Wasm module parsed, bytes or a size such as 4MiB (env SEP47IDX_MAX_WASM_BYTES; hard cap 64MiB) (default 1MiB)
+  -max-xdr-base64-bytes value
+        largest base64 XDR string decoded, which bounds ledger metadata (env SEP47IDX_MAX_XDR_BASE64_BYTES; hard cap 256MiB) (default 64MiB)
+  -max-xdr-depth uint
+        XDR nesting depth accepted (env SEP47IDX_MAX_XDR_DEPTH; hard cap 1500) (default 500)
+  -network string
+        network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK) (default "testnet")
+  -partial-threshold float
+        match.partial_threshold (default 0.5)
+  -recompute
+        re-run the matcher for Wasm whose stored ruleset_version differs from the loaded rules (no network)
+  -rpc-concurrency int
+        RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY) (default 4)
+  -rpc-header-name string
+        HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME)
+  -rpc-header-value string
+        value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
+  -rpc-timeout duration
+        timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
+  -rpc-url string
+        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -seed string
+        CSV of contract_id[,wasm_hash] to seed from (e.g. the Hubble Q2 export)
+  -start-ledger uint
+        first ledger to index on an unseeded database
+  -stop-ledger uint
+        stop after committing this ledger; 0 means no limit (must be >= start-ledger when both are set)
+  -until-ledger uint
+        sync up to and including this ledger, then exit 0; nothing past it is written (cannot be combined with --follow or --stop-ledger, and must not be below last_ledger)
+  -verify-url string
+        secondary RPC URL to cross-check ledger hashes against the primary (must serve the same network)
+.fi

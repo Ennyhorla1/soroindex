@@ -46,6 +46,48 @@ type SampleStats struct {
 	PerStratum                 []int         // contracts first seen in each stratum
 	SkippedEntries             int           // instance entries that failed to decode
 	RetentionGaps              []LedgerRange `json:"retention_gaps,omitempty"`
+	// PerStratumScanned, PerStratumLedgers and PerStratumEncountered
+	// record, for each stratum, how many ledgers were scanned, how many of
+	// its planned ledgers were still retained, and how many contracts not
+	// seen in an earlier stratum the scanned ledgers touched, taken into
+	// the sample or not. Together they estimate how many population
+	// contracts each sampled contract stands for (see StratumWeights).
+	// Summaries written before these fields existed have none of them, and
+	// their interval is the unweighted one.
+	PerStratumScanned     []int `json:"per_stratum_ledgers_scanned,omitempty"`
+	PerStratumLedgers     []int `json:"per_stratum_ledgers_retained,omitempty"`
+	PerStratumEncountered []int `json:"per_stratum_contracts_encountered,omitempty"`
+}
+
+// StratumWeights returns, for each stratum, the number of population
+// contracts one sampled contract stands for. Every stratum gets the same
+// quota whatever its size, so without these weights a busy stratum is
+// under-represented and a quiet one over-represented, and a declare rate
+// that differs between them biases the pooled rate.
+//
+// A stratum's population is estimated as the contracts its scanned ledgers
+// touched, scaled up from the ledgers scanned to the ledgers retained; the
+// weight divides that by the contracts it gave. Counting every contract
+// the scanned ledgers touched, not only those taken, matters: the sampler
+// reads whole pages, so it usually scans past the ledger where the quota
+// filled, and dividing by the ledgers scanned alone would understate a
+// busy stratum. The estimate assumes contracts first appear at an even
+// rate within a stratum, which is what narrow strata are for. A stratum
+// scanned to its end weighs exactly 1. It returns nil for a summary
+// recorded before the per-stratum counts existed.
+func (st SampleStats) StratumWeights() []float64 {
+	n := len(st.PerStratum)
+	if len(st.PerStratumScanned) != n || len(st.PerStratumLedgers) != n || len(st.PerStratumEncountered) != n {
+		return nil
+	}
+	w := make([]float64, n)
+	for s := range w {
+		if st.PerStratumScanned[s] > 0 && st.PerStratum[s] > 0 {
+			population := float64(st.PerStratumEncountered[s]) * float64(st.PerStratumLedgers[s]) / float64(st.PerStratumScanned[s])
+			w[s] = population / float64(st.PerStratum[s])
+		}
+	}
+	return w
 }
 
 // LedgerRange records planned sample coverage lost to RPC retention, inclusively.
@@ -86,11 +128,14 @@ func SampleTestnet(ctx context.Context, c ingest.RPC, cfg SampleConfig, log *slo
 	var ids []string
 	for s := 0; s < cfg.Strata && len(ids) < cfg.Target; s++ {
 		from := st.OldestLedger + stratumOffset(span, s, cfg.Strata)
-		to := st.OldestLedger + stratumOffset(span, s+1, cfg.Strata) - 1
+		end := st.OldestLedger + stratumOffset(span, s+1, cfg.Strata) - 1 // the planned stratum, before any scan cap
+		to := end
 		if cfg.MaxLedgersPerStratum > 0 && to-from+1 > cfg.MaxLedgersPerStratum {
 			to = from + cfg.MaxLedgersPerStratum - 1
 		}
 		got := 0
+		scanned := 0
+		encountered := map[string]bool{} // contracts not seen in an earlier stratum, taken or not
 		retries := 0
 		for next := from; next <= to && got < quota && len(ids) < cfg.Target; {
 			if err := ctx.Err(); err != nil {
@@ -135,6 +180,7 @@ func SampleTestnet(ctx context.Context, c ingest.RPC, cfg SampleConfig, log *slo
 					break
 				}
 				st.LedgersScanned++
+				scanned++
 				var m xdr.LedgerCloseMeta
 				if err := ingest.UnmarshalBase64(l.MetadataXDR, &m, cfg.XDR.LedgerMeta()); err != nil {
 					return nil, st, fmt.Errorf("ledger %d meta: %w", l.Sequence, err)
@@ -145,6 +191,9 @@ func SampleTestnet(ctx context.Context, c ingest.RPC, cfg SampleConfig, log *slo
 				}
 				st.SkippedEntries += len(f.Skipped)
 				for _, in := range f.Instances {
+					if !seen[in.ContractID] {
+						encountered[in.ContractID] = true
+					}
 					if seen[in.ContractID] || got >= quota || len(ids) >= cfg.Target {
 						continue
 					}
@@ -159,6 +208,13 @@ func SampleTestnet(ctx context.Context, c ingest.RPC, cfg SampleConfig, log *slo
 			}
 		}
 		st.PerStratum = append(st.PerStratum, got)
+		st.PerStratumScanned = append(st.PerStratumScanned, scanned)
+		st.PerStratumEncountered = append(st.PerStratumEncountered, len(encountered))
+		retained := 0
+		if start := max(from, retainedFrom); start <= end {
+			retained = int(end - start + 1)
+		}
+		st.PerStratumLedgers = append(st.PerStratumLedgers, retained)
 		log.LogAttrs(ctx, slog.LevelInfo, "phase0 stratum", slog.Int("stratum", s), slog.Int("contracts", got),
 			slog.Uint64("from", uint64(from)), slog.Uint64("to", uint64(to)))
 	}

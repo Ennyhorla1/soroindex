@@ -141,3 +141,82 @@ func TestDataLakeSourceIDColumnOnly(t *testing.T) {
 		t.Fatalf("unexpected rows: %+v", rows)
 	}
 }
+
+// Rows is the BackfillSource half of DataLakeSource (#303). Its contract is
+// that the whole export is parsed before fn sees a single row, so a malformed
+// file seeds nothing rather than half a network.
+func TestDataLakeSourceRows(t *testing.T) {
+	ctx := context.Background()
+	csv := "contract_id,wasm_hash\n" + knownContractID + ",\n"
+
+	t.Run("calls fn once per row, in order", func(t *testing.T) {
+		src := &DataLakeSource{R: strings.NewReader(csv), Passphrase: testMainnetPassphrase}
+		var seen []string
+		if err := src.Rows(ctx, func(r SeedRow) error {
+			seen = append(seen, r.ContractID)
+			return nil
+		}); err != nil {
+			t.Fatalf("Rows: %v", err)
+		}
+		if len(seen) != 1 || seen[0] != knownContractID {
+			t.Errorf("rows = %v, want the one contract", seen)
+		}
+	})
+
+	t.Run("a parse error reaches the caller before fn does", func(t *testing.T) {
+		src := &DataLakeSource{
+			R:          strings.NewReader("contract_id,wasm_hash\nnot-a-contract-id,\n"),
+			Passphrase: testMainnetPassphrase,
+		}
+		called := false
+		err := src.Rows(ctx, func(SeedRow) error {
+			called = true
+			return nil
+		})
+		if err == nil {
+			t.Fatal("Rows over a malformed export = nil error, want one")
+		}
+		if called {
+			t.Error("fn was called for a malformed export: a bad file must seed nothing")
+		}
+	})
+
+	t.Run("a missing passphrase is reported before anything is read", func(t *testing.T) {
+		src := &DataLakeSource{R: strings.NewReader(csv)}
+		if err := src.Rows(ctx, func(SeedRow) error {
+			t.Fatal("fn ran without a passphrase")
+			return nil
+		}); !errors.Is(err, ErrMissingPassphrase) {
+			t.Errorf("error = %v, want ErrMissingPassphrase", err)
+		}
+	})
+
+	t.Run("fn's error stops the walk and is returned", func(t *testing.T) {
+		two := "contract_id,wasm_hash\n" + knownContractID + ",\n" + knownContractID + ",\n"
+		src := &DataLakeSource{R: strings.NewReader(two), Passphrase: testMainnetPassphrase}
+		want := errors.New("caller gave up")
+		calls := 0
+		err := src.Rows(ctx, func(SeedRow) error {
+			calls++
+			return want
+		})
+		if !errors.Is(err, want) {
+			t.Fatalf("error = %v, want the caller's", err)
+		}
+		if calls != 1 {
+			t.Errorf("fn was called %d times, want the walk to stop at the first error", calls)
+		}
+	})
+
+	t.Run("a cancelled context stops the walk", func(t *testing.T) {
+		src := &DataLakeSource{R: strings.NewReader(csv), Passphrase: testMainnetPassphrase}
+		cancelled, cancel := context.WithCancel(ctx)
+		cancel()
+		if err := src.Rows(cancelled, func(SeedRow) error {
+			t.Fatal("fn ran under a cancelled context")
+			return nil
+		}); !errors.Is(err, context.Canceled) {
+			t.Errorf("error = %v, want context.Canceled", err)
+		}
+	})
+}

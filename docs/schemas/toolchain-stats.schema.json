@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soroban-cii.github.io/soroindex/latest/schemas/toolchain-stats.schema.json",
+  "title": "ToolchainStats",
+  "description": "soroindex API response: GET /v1/stats/toolchains. Generated alongside docs/openapi.yaml components.schemas.ToolchainStats and checked against it, and against every golden snapshot and fuzzed response, by go test.",
+  "type": "object",
+  "required": [
+    "network",
+    "measured_hashes",
+    "measured_contracts",
+    "toolchains",
+    "sep41_ruleset_version",
+    "parser_version",
+    "as_of_ledger"
+  ],
+  "properties": {
+    "network": {
+      "type": "string"
+    },
+    "measured_hashes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "measured_contracts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "toolchains": {
+      "type": "object",
+      "description": "Buckets keyed by meta key (rsver, rssdkver, cliver)",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ToolchainBucket"
+        }
+      }
+    },
+    "sep41_ruleset_version": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "SEP-41 rule file the match counts use; null when none is loaded"
+    },
+    "parser_version": {
+      "type": "string"
+    },
+    "as_of_ledger": {
+      "type": "integer",
+      "description": "Last indexed ledger",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  },
+  "$defs": {
+    "ToolchainBucket": {
+      "type": "object",
+      "required": [
+        "version",
+        "hashes",
+        "contracts",
+        "declaring_hashes",
+        "declaring_contracts",
+        "sep41_match_hashes",
+        "sep41_match_contracts",
+        "declaring_pct_by_hash",
+        "declaring_pct_by_contract",
+        "sep41_match_pct_by_hash",
+        "sep41_match_pct_by_contract"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "description": "Value as written, including any #commit suffix; unknown or multiple when there is no single usable value"
+        },
+        "hashes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "contracts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "declaring_hashes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "declaring_contracts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sep41_match_hashes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sep41_match_contracts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "declaring_pct_by_hash": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "declaring_pct_by_contract": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "sep41_match_pct_by_hash": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "sep41_match_pct_by_contract": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    }
+  }
+}

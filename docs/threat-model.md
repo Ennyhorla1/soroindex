@@ -766,7 +766,7 @@ a public tracking decision.
 | [T4.1](#t41-a-third-party-github-action-is-backdoored) | Action SHA pinning is practice, not an enforced check. | Open issue [#136](https://github.com/Soroban-CII/soroindex/issues/136) |
 | [T4.5](#t45-no-signatures-sbom-or-provenance-attestation) | No signing, SBOM or provenance attestation. | Open issue [#49](https://github.com/Soroban-CII/soroindex/issues/49) |
 | [§5](#5-the-verified-tiers-subprocess) | The verifier, its testnet guard, its secret handling and its timeout do not exist. | **Tracking pending** |
-| [§5](#5-the-verified-tiers-subprocess) | No CI check enforces the restriction on `--allow-non-testnet-write`. | **Tracking pending** |
+| [§5](#5-the-verified-tiers-subprocess) | No CI check enforces the restriction on `--allow-non-testnet-write`. | Enforced by the `lint` job in `.github/workflows/ci.yml`, which searches tracked files except `CLAUDE.md` and this threat model. |
 
 ## Where this model is weakest
 

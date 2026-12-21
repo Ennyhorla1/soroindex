@@ -71,7 +71,22 @@ type ContractDetail struct {
 // HistoryVersion includes the claims at each historical executable.
 type HistoryVersion struct {
 	VersionSummary
-	Claims []ClaimDetail `json:"claims"`
+	Claims   []ClaimDetail `json:"claims"`
+	Changes  *Changes      `json:"changes,omitempty"`
+}
+
+// Changes shows which SEPs were gained or lost in each tier compared with
+// the previous version. Nil for the first version.
+type Changes struct {
+	Declared  *TierChanges `json:"declared,omitempty"`
+	Inferred  *TierChanges `json:"inferred,omitempty"`
+	Protocol  *TierChanges `json:"protocol,omitempty"`
+}
+
+// TierChanges lists SEPs that appeared or disappeared for one tier.
+type TierChanges struct {
+	Gained []int `json:"gained"`
+	Lost   []int `json:"lost"`
 }
 
 // HistoryDetail is the complete contract history with provenance.
@@ -353,12 +368,97 @@ func (s *Store) history(ctx context.Context, id, network string, rulesets map[in
 		c := base64.RawURLEncoding.EncodeToString(b)
 		d.NextCursor = &c
 	}
-	for _, v := range versions {
+	var prevClaims []ClaimDetail
+	for i, v := range versions {
 		claims, err := claimsFor(ctx, tx, id, v.WasmHash, currentHash, v.WasmHash == nil && v.ExecRef == nil, rulesets)
 		if err != nil {
 			return d, err
 		}
-		d.History = append(d.History, HistoryVersion{v, claims})
+		var changes *Changes
+		if i > 0 {
+			changes = computeChanges(prevClaims, claims)
+		}
+		d.History = append(d.History, HistoryVersion{v, claims, changes})
+		prevClaims = claims
 	}
 	return d, tx.Commit()
+}
+
+// computeChanges compares two claim sets (one per consecutive version, both
+// sorted by SEP) and reports which SEPs were gained or lost in each tier.
+func computeChanges(prev, curr []ClaimDetail) *Changes {
+	out := &Changes{}
+	// Index previous claims by SEP.
+	prevBySEP := map[int]ClaimDetail{}
+	for _, c := range prev {
+		prevBySEP[c.SEP] = c
+	}
+	// Declared: a SEP is present when declared=true.
+	dg, dl := sigChanges(prevBySEP, curr, declaredSig)
+	if len(dg) > 0 || len(dl) > 0 {
+		out.Declared = &TierChanges{Gained: dg, Lost: dl}
+	}
+	// Inferred: a SEP is present when inferred exists, keyed by its status
+	// so a match-to-partial change shows as both lost and gained.
+	ig, il := sigChanges(prevBySEP, curr, inferredSig)
+	if len(ig) > 0 || len(il) > 0 {
+		out.Inferred = &TierChanges{Gained: ig, Lost: il}
+	}
+	// Protocol: a SEP is present when protocol=true.
+	pg, pl := sigChanges(prevBySEP, curr, protocolSig)
+	if len(pg) > 0 || len(pl) > 0 {
+		out.Protocol = &TierChanges{Gained: pg, Lost: pl}
+	}
+	if out.Declared == nil && out.Inferred == nil && out.Protocol == nil {
+		return nil
+	}
+	return out
+}
+
+// sigChanges compares the current claims against the previous ones, using
+// sig to produce a comparable value for each claim's tier presence. It
+// returns gained SEPs (signature present in curr but absent or different in
+// prev) and lost SEPs (signature present in prev but absent or different in
+// curr).
+func sigChanges(prevBySEP map[int]ClaimDetail, curr []ClaimDetail, sig func(ClaimDetail) string) (gained, lost []int) {
+	currSigs := map[int]string{}
+	for _, c := range curr {
+		s := sig(c)
+		if s != "" {
+			currSigs[c.SEP] = s
+			if prevSig, ok := prevBySEP[c.SEP]; !ok || sig(prevSig) != s {
+				gained = append(gained, c.SEP)
+			}
+		}
+	}
+	for sep, pc := range prevBySEP {
+		prevS := sig(pc)
+		if prevS != "" && currSigs[sep] != prevS {
+			lost = append(lost, sep)
+		}
+	}
+	sort.Ints(gained)
+	sort.Ints(lost)
+	return gained, lost
+}
+
+func declaredSig(c ClaimDetail) string {
+	if c.Declared {
+		return "declared"
+	}
+	return ""
+}
+
+func inferredSig(c ClaimDetail) string {
+	if c.Inferred != nil {
+		return c.Inferred.Status
+	}
+	return ""
+}
+
+func protocolSig(c ClaimDetail) string {
+	if c.Protocol {
+		return "protocol"
+	}
+	return ""
 }

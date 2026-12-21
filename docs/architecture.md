@@ -30,3 +30,8 @@ Reference updates are applied in
 the index stores the new owner/tag mapping, resolves the Wasm and updates
 contracts currently referencing that pair. Contracts with other references are
 not part of that fan-out.
+
+## Design decisions
+
+The reasons behind the core trust, parsing, matching, storage and execution
+choices are recorded in [decision records](decisions/index.md).

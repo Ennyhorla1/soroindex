@@ -1,0 +1,44 @@
+.TH "SEP47IDX-check" "1"
+.SH NAME
+sep47idx-check \- compare a seeded sample of stored contracts with live RPC entries
+.SH SYNOPSIS
+.B sep47idx check
+.RI [ options ]
+.SH DESCRIPTION
+compare a seeded sample of stored contracts with live RPC entries
+.SH OPTIONS
+.nf
+Usage of check:
+  -config string
+        path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
+  -db string
+        SQLite database path (env SEP47IDX_DB; default ./data/<network>.db)
+  -json
+        print JSON (env SEP47IDX_JSON)
+  -max-section-bytes value
+        largest custom section parsed, after joining repeats (env SEP47IDX_MAX_SECTION_BYTES; must not exceed --max-wasm-bytes) (default 256KiB)
+  -max-sections int
+        most Wasm sections walked in one module (env SEP47IDX_MAX_SECTIONS; must not exceed --max-wasm-bytes/2) (default 10000)
+  -max-wasm-bytes value
+        largest Wasm module parsed, bytes or a size such as 4MiB (env SEP47IDX_MAX_WASM_BYTES; hard cap 64MiB) (default 1MiB)
+  -max-xdr-base64-bytes value
+        largest base64 XDR string decoded, which bounds ledger metadata (env SEP47IDX_MAX_XDR_BASE64_BYTES; hard cap 256MiB) (default 64MiB)
+  -max-xdr-depth uint
+        XDR nesting depth accepted (env SEP47IDX_MAX_XDR_DEPTH; hard cap 1500) (default 500)
+  -network string
+        network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK) (default "testnet")
+  -rpc-concurrency int
+        RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY) (default 4)
+  -rpc-header-name string
+        HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME)
+  -rpc-header-value string
+        value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
+  -rpc-timeout duration
+        timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
+  -rpc-url string
+        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -sample int
+        number of contracts to compare (1..100000) (default 100)
+  -seed int
+        sampling seed; the same seed and database pick the same contracts (default 1)
+.fi

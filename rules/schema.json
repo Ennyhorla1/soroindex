@@ -140,6 +140,10 @@
             "uniqueItems": true,
             "items": { "$ref": "#/$defs/type" }
           }
+        },
+        "data_format": {
+          "description": "The layout the SEP gives the event's data, as contractspecv0 records it: single-value, vec or map. When present, an event with the right types in another layout is mismatched with reason data_format. Leave it out when the SEP does not say.",
+          "enum": ["single-value", "vec", "map"]
         }
       }
     }

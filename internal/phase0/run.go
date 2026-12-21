@@ -119,8 +119,8 @@ func RunTestnet(ctx context.Context, c ingest.RPC, sc SampleConfig, o Options) (
 			"was split into %d equal strata; each was scanned from its start with getLedgers until it gave its share of "+
 			"contracts not seen before. A contract enters the sample when its instance entry is created or updated in a "+
 			"scanned ledger, so active contracts are more likely to be drawn than idle ones. Each sampled contract's current "+
-			"instance was then read with getLedgerEntries. By-hash rates are over the distinct hashes the sampled contracts run.",
-			st.OldestLedger, st.LatestLedger, st.Strata),
+			"instance was then read with getLedgerEntries. By-hash rates are over the distinct hashes the sampled contracts run. ",
+			st.OldestLedger, st.LatestLedger, st.Strata) + intervalCoverageNote,
 	}
 	if len(st.RetentionGaps) > 0 {
 		census.Method += " The retention boundary advanced during sampling; coverage is incomplete. " +
@@ -156,13 +156,68 @@ func finish(ctx context.Context, c ingest.RPC, census Census, population []strin
 	s := Summarize(census, results, population, o.Rules, o.Limits, o.TopHashes, o.Now().UTC().Format(time.RFC3339))
 	if st != nil {
 		s.Sample = st
-		w := Wilson(s.DeclaresAny.ByContract.N, s.DeclaresAny.ByContract.Of)
+		tallies, err := stratumTallies(census.Contracts, results, *st)
+		if err != nil {
+			return Result{}, err
+		}
+		rate, w := StratifiedWilson(tallies)
+		s.DeclaresAny.ByContractWeighted = &rate
 		s.DeclaresAny.Wilson95 = &w
 	}
 	if census.Network == "mainnet" {
 		s.Decision = Decide(s.DeclaresAny.ByHash.Pct)
 	}
 	return Result{Summary: s, Census: census, Population: population, Wasm: results}, nil
+}
+
+// intervalCoverageNote is the testnet Method text's account of how the
+// by-contract interval is computed and how well it was measured to cover
+// the true rate. TestSampleIntervalCoverage fails if the quoted range
+// stops matching what the simulation measures.
+const intervalCoverageNote = "Every stratum gives the same number of contracts whatever its size, so the by-contract rate weights each " +
+	"sampled contract by the contracts its stratum is estimated to hold (the new contracts its scanned ledgers touched, " +
+	"scaled to its retained ledgers) per contract it gave, and its 95% Wilson interval is taken at Kish's " +
+	"effective sample size. In simulation (TestSampleIntervalCoverage: nine populations of 300 to 21,000 contracts, declare " +
+	"rates from 0% to 30% including rates spread over strata of unequal size, 1,000 runs each, fixed seed) the interval " +
+	"covered the true rate in 94.0% to 100.0% of runs; the unweighted pooled interval used before covered it in 57.8% of runs " +
+	"where the rate differed between strata of unequal size."
+
+// stratumTallies counts, per sample stratum, the sampled contracts in the
+// by-contract denominator and those that declare any SEP, with the same
+// rules Summarize uses for DeclaresAny.ByContract. contracts is in sample
+// order, which SampleTestnet fills stratum by stratum.
+func stratumTallies(contracts []Contract, results map[string]ingest.WasmResult, st SampleStats) ([]StratumTally, error) {
+	weights := st.StratumWeights()
+	if weights == nil {
+		return nil, fmt.Errorf("sample stats: per-stratum ledger counts missing for %d strata", len(st.PerStratum))
+	}
+	total := 0
+	for _, n := range st.PerStratum {
+		total += n
+	}
+	if total != len(contracts) {
+		return nil, fmt.Errorf("sample stats: strata hold %d contracts, census has %d", total, len(contracts))
+	}
+	tallies := make([]StratumTally, len(st.PerStratum))
+	k := 0
+	for s, n := range st.PerStratum {
+		tallies[s].Weight = weights[s]
+		for _, ct := range contracts[k : k+n] {
+			if ct.Archived || ct.Kind == ingest.KindSAC || (ct.Kind == ingest.KindWasmRef && ct.Unresolved) {
+				continue
+			}
+			r, ok := results[ct.WasmHash]
+			if !ok || r.ParseStatus == ingest.ParseArchived {
+				continue
+			}
+			tallies[s].Measured++
+			if len(r.Claims.SEPs) > 0 {
+				tallies[s].Declaring++
+			}
+		}
+		k += n
+	}
+	return tallies, nil
 }
 
 // Write stores a run in dir: <network>-raw.csv, <network>-contracts.csv

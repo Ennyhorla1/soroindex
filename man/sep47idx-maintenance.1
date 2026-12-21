@@ -1,0 +1,34 @@
+.TH "SEP47IDX-maintenance" "1"
+.SH NAME
+sep47idx-maintenance \- check integrity, refresh query statistics and vacuum while no sync is writing
+.SH SYNOPSIS
+.B sep47idx maintenance
+.RI [ options ]
+.SH DESCRIPTION
+check integrity, refresh query statistics and vacuum while no sync is writing
+.SH OPTIONS
+.nf
+Usage of maintenance:
+  -config string
+        path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
+  -db string
+        SQLite database path (env SEP47IDX_DB; default ./data/<network>.db)
+  -enable-incremental-vacuum
+        switch auto_vacuum to INCREMENTAL with a one-time full VACUUM (needs free disk about the database size)
+  -json
+        print JSON (env SEP47IDX_JSON)
+  -network string
+        network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK) (default "testnet")
+  -rpc-concurrency int
+        RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY) (default 4)
+  -rpc-header-name string
+        HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME)
+  -rpc-header-value string
+        value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
+  -rpc-timeout duration
+        timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
+  -rpc-url string
+        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -timeout duration
+        give up after this long; nothing is left half-done (env SEP47IDX_TIMEOUT) (default 1h0m0s)
+.fi

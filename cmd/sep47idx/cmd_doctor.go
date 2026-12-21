@@ -34,6 +34,7 @@ type doctorCheck struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
 	Detail string `json:"detail"`
+	Count  int    `json:"count"`
 	Fix    string `json:"fix,omitempty"`
 }
 
@@ -81,14 +82,17 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 	var s *store.Store
 	var lastLedger *uint32
 	var latest *uint32
+	var ruleFiles []match.RuleFile
 
 	// Rules need neither the database nor RPC, so a broken rule file is
-	// reported even when everything else is down.
-	if _, err := match.LoadRules(rules.FS); err != nil {
-		report.add(doctorCheck{Name: "rules", Status: doctorFail, Detail: err.Error(),
+	// reported even when everything else is down. Keep the loaded rules so
+	// the consistency checks know which rulesets are loaded.
+	ruleFiles, err = match.LoadRules(rules.FS)
+	if err != nil {
+		report.add(doctorCheck{Name: "rules", Status: doctorFail, Detail: err.Error(), Count: 0,
 			Fix: "the binary's embedded rules are damaged; reinstall the released binary and report this"})
 	} else {
-		report.add(doctorCheck{Name: "rules", Status: doctorPass, Detail: "embedded rule files load and validate"})
+		report.add(doctorCheck{Name: "rules", Status: doctorPass, Detail: "embedded rule files load and validate", Count: 0})
 	}
 
 	s, err = store.Open(ctx, cfg.DB, store.Options{Passphrase: cfg.Network.Passphrase, ReadOnly: true})
@@ -120,6 +124,22 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 		} else {
 			lastLedger = &n
 			report.add(doctorCheck{Name: "sync_state", Status: doctorPass, Detail: fmt.Sprintf("last_ledger is %d", n)})
+		}
+
+		// Cross-table consistency checks: states that should be impossible.
+		// Each is a single read-only query returning a count.
+		rulesets := map[int]string{}
+		for _, rf := range ruleFiles {
+			rulesets[rf.SEP] = rf.RulesetVersion
+		}
+		checks, err := s.CheckConsistency(ctx, rulesets)
+		if err != nil {
+			report.add(doctorCheck{Name: "consistency", Status: doctorFail, Detail: err.Error(), Count: 0,
+				Fix: "re-open the database and run doctor again"})
+		} else {
+			for _, c := range checks {
+				report.add(doctorCheck{Name: c.Name, Status: c.Status, Detail: c.Detail, Count: c.Count, Fix: c.Fix})
+			}
 		}
 	}
 
@@ -209,7 +229,15 @@ func databaseFix(err error) string {
 
 func writeDoctor(w io.Writer, r doctorReport) error {
 	for _, c := range r.Checks {
-		if _, err := fmt.Fprintf(w, "%-4s %-10s %s\n", strings.ToUpper(c.Status), c.Name, c.Detail); err != nil {
+		if _, err := fmt.Fprintf(w, "%-4s %-10s %s", strings.ToUpper(c.Status), c.Name, c.Detail); err != nil {
+			return err
+		}
+		if c.Count > 0 {
+			if _, err := fmt.Fprintf(w, " (%d)", c.Count); err != nil {
+				return err
+			}
+		}
+		if _, err := fmt.Fprintf(w, "\n"); err != nil {
 			return err
 		}
 		if c.Fix != "" {

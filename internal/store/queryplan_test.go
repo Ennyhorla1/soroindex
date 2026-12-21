@@ -163,7 +163,7 @@ const (
 	idxVerifPK     = "sqlite_autoindex_verifications_1"
 	idxVersionsPK  = "sqlite_autoindex_contract_versions_1"
 	idxWasmPK      = "sqlite_autoindex_wasm_1"
-	// idxVersionsFromLedger is migration 0009's index for ranges over
+	// idxVersionsFromLedger is migration 0010's index for ranges over
 	// contract_versions.from_ledger (the upgrade stream).
 	idxVersionsFromLedger = "idx_versions_from_ledger"
 	idxAnomaliesPK        = "sqlite_autoindex_parse_anomalies_1"
@@ -284,7 +284,7 @@ var planCases = []planCase{
 			_, err := s.VersionChanges(ctx, 1, 100)
 			return err
 		},
-		queries: []planQuery{{match: `^SELECT cv\.contract_id, cv\.wasm_hash, cv\.from_ledger, cv\.to_ledger, cv\.exec_ref_owner, cv\.exec_ref_tag, c\.kind FROM contract_versions cv JOIN contracts c`, indexes: []string{idxVersionsFromLedger}}},
+		queries: []planQuery{{match: `^SELECT cv\.contract_id, cv\.wasm_hash, cv\.from_ledger, cv\.to_ledger, cv\.exec_ref_owner, cv\.exec_ref_tag, c\.kind, prev\.wasm_hash FROM contract_versions cv JOIN contracts c`, indexes: []string{idxVersionsFromLedger, idxVersionsPK}}},
 	},
 	{
 		name: "wasm detail",
@@ -334,6 +334,7 @@ var planCases = []planCase{
 			{match: `^SELECT im\.status, count\(\*\), count\(DISTINCT m\.h\) FROM`, indexes: []string{"idx_matches_sep", "idx_contracts_hash", idxWasmPK}},
 			{match: `^SELECT COALESCE\(sum\(archived\),0\),count\(\*\) FROM contracts$`},
 			{match: `^SELECT count\(\*\) FROM wasm_fetch_queue$`},
+			{match: `^SELECT CASE`, indexes: []string{"idx_wasm_fetch_queue_first_failed_ledger"}},
 			{match: `FROM parse_anomalies UNION ALL SELECT anomaly FROM wasm_claims WHERE anomaly IS NOT NULL`,
 				fullScanReason: "anomaly totals count every wasm_claims row with an anomaly; no index covers wasm_claims.anomaly, and adding one is a schema change that needs maintainer approval (see docs/query-benchmark.md)"},
 		},

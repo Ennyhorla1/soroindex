@@ -109,7 +109,7 @@ The change was reverted.
 (`contract_id, from_ledger`). `VersionChanges`, which replays the upgrade
 stream, ranges over `from_ledger` alone, so no index served it.
 
-Before migration 0009:
+Before migration 0010:
 
 ```text
 SCAN c
@@ -117,12 +117,13 @@ SEARCH cv USING INDEX sqlite_autoindex_contract_versions_1 (contract_id=? AND fr
 USE TEMP B-TREE FOR ORDER BY
 ```
 
-After `0009_versions_from_ledger_index.sql`
+After `0010_versions_from_ledger_index.sql`
 (`contract_versions (from_ledger, contract_id)`):
 
 ```text
 SEARCH cv USING INDEX idx_versions_from_ledger (from_ledger>?)
 SEARCH c USING INDEX sqlite_autoindex_contracts_1 (contract_id=?)
+SEARCH prev USING INDEX sqlite_autoindex_contract_versions_1 (contract_id=?) LEFT-JOIN
 ```
 
 Timings from

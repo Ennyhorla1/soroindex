@@ -142,3 +142,76 @@ func TestFunctionsJSONWrittenAndKeptOnArchival(t *testing.T) {
 		t.Fatalf("functions_json = %s (%v), want not_token's 3 functions kept after archival", raw, err)
 	}
 }
+
+// TestRecomputePicksUpSEP50And56EventRules is #320's check that bumping the
+// SEP-50 and SEP-56 rule files (events added, ruleset_version bumped)
+// recomputes every stored Wasm under both new versions in one run. Two rule
+// files moving at once is the case that matters: a Wasm recomputed for one
+// SEP must still be recomputed for the other.
+func TestRecomputePicksUpSEP50And56EventRules(t *testing.T) {
+	ctx := context.Background()
+	nftCode, nft := wasmFixture(t, "nft_sep50.wasm")
+	vaultCode, vault := wasmFixture(t, "vault_sep56.wasm")
+	f := &entryRPC{t: t, latest: 100, code: map[string][]byte{nft: nftCode, vault: vaultCode}}
+	ix, s := newIndexer(t, f)
+	current := ix.Rules
+
+	// Index both Wasm under the versions shipped before #320.
+	before := map[int]string{50: "sep50-v0.1.0", 56: "sep56-v0.1.2"}
+	after := map[int]string{}
+	var old []match.RuleFile
+	for _, r := range current {
+		if v, ok := before[r.SEP]; ok {
+			after[r.SEP] = r.RulesetVersion
+			r.RulesetVersion = v
+		}
+		old = append(old, r)
+	}
+	if after[50] != "sep50-v0.2.0" || after[56] != "sep56-v0.1.2-r1" {
+		t.Fatalf("rule files carry %v, want sep50-v0.2.0 and sep56-v0.1.2-r1", after)
+	}
+	ix.Rules = old
+	tx, err := s.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ix.EnsureWasm(ctx, tx, []string{nft, vault}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	calls := f.calls
+
+	ix.Rules = current
+	st, err := ix.Recompute(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Recomputed != 4 {
+		t.Fatalf("recomputed %d (Wasm, SEP) pairs, want 4: both Wasm under both bumped rule files (%+v)", st.Recomputed, st)
+	}
+	if f.calls != calls {
+		t.Fatalf("recompute made %d RPC calls", f.calls-calls)
+	}
+	for _, sep := range []int{50, 56} {
+		for _, hash := range []string{nft, vault} {
+			var n int
+			if err := s.DB.QueryRow(`SELECT count(*) FROM interface_matches WHERE wasm_hash = ? AND sep = ? AND ruleset_version = ?`, hash, sep, after[sep]).Scan(&n); err != nil || n != 1 {
+				t.Errorf("SEP-%d rows for %s under %s = %d, %v; want 1", sep, hash[:8], after[sep], n, err)
+			}
+			if err := s.DB.QueryRow(`SELECT count(*) FROM interface_matches WHERE wasm_hash = ? AND sep = ? AND ruleset_version = ?`, hash, sep, before[sep]).Scan(&n); err != nil || n != 1 {
+				t.Errorf("SEP-%d rows for %s under %s = %d, %v; history must be kept", sep, hash[:8], before[sep], n, err)
+			}
+		}
+	}
+	// The vault's SEP-56 functions still match under the new version.
+	var status string
+	if err := s.DB.QueryRow(`SELECT status FROM interface_matches WHERE wasm_hash = ? AND sep = 56 AND ruleset_version = 'sep56-v0.1.2-r1'`, vault).Scan(&status); err != nil || status != "match" {
+		t.Fatalf("vault SEP-56 status under r1 = %q, %v; want match", status, err)
+	}
+	st2, err := ix.Recompute(ctx)
+	if err != nil || st2.Recomputed != 0 {
+		t.Fatalf("second recompute did work: %+v, %v", st2, err)
+	}
+}

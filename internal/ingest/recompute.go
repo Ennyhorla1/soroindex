@@ -30,11 +30,16 @@ type RecomputeStats struct {
 // left in place as history. Each rule file is one transaction.
 // Additionally, --recompute treats a rule file SHA-256 change as stale even
 // if the ruleset_version label is unchanged (CLAUDE.md §5.9, amended 2026-10-07).
+// The counts in RecomputeStats are per (Wasm, rule file) pair.
 func (ix *Indexer) Recompute(ctx context.Context) (RecomputeStats, error) {
 	var st RecomputeStats
-	seen := map[string]bool{}
 	for _, rf := range ix.Rules {
 		var stale2 []store.StaleWasm
+		// A Wasm can be stale both by version and by rule file hash; match it
+		// once per rule file. The set is per rule file because each SEP's row
+		// is separate: a Wasm recomputed for one SEP is still stale for the
+		// next one whose version moved.
+		seen := map[string]bool{}
 
 		// Find Wasm that lack a match row for the current ruleset version.
 		stale, err := ix.Store.StaleForRuleset(ctx, rf.SEP, rf.RulesetVersion)

@@ -1,10 +1,10 @@
 # Self-hosting
 
-A multi-stage Dockerfile is implemented and tested locally. It builds a static binary with Go 1.27.4 and runs in digest-pinned distroless as UID/GID 65532. No registry image or release binary has been published yet.
+A multi-stage Dockerfile is implemented and tested locally. It builds a static binary with Go 1.27.5 and runs in digest-pinned distroless as UID/GID 65532. No registry image or release binary has been published yet.
 
 ## Build
 
-Go 1.27.4, with `CGO_ENABLED=0`; SQLite is the pure-Go `modernc.org/sqlite` driver.
+Go 1.27.5, with `CGO_ENABLED=0`; SQLite is the pure-Go `modernc.org/sqlite` driver.
 
 ```sh
 git clone https://github.com/Soroban-CII/soroindex
@@ -144,6 +144,8 @@ sep47idx sync --network mainnet --rpc-url <url> --seed mainnet-contracts.csv
 ```
 
 On 7 October 2026 a seed of all 156,173 mainnet contracts through a public endpoint ran about 1.4 seconds per batch of 200 contracts; a resumed run over the same list took 18 minutes, and the database was 85 MB. Seeding is idempotent; if it stops, run it again.
+
+For current mainnet figures (seed time, database size, memory, RPC requests and bandwidth for seeding, following, catching up, backups and API load) and the sizing advice that follows from them, see [Operating at scale](operating-at-scale.md). Without a Google Cloud account, `scripts/archivecensus` builds the mainnet seed list from the public history archive instead of Hubble.
 
 ## Backups
 
@@ -382,10 +384,10 @@ no proxy settings and no CA bundle; `docker history` shows neither.
 The `Dockerfile` builds for `linux/amd64` and `linux/arm64`. The build stage runs
 on the build host and cross-compiles the static binary with `GOOS`/`GOARCH` from
 BuildKit's `TARGETOS`/`TARGETARCH`, so arm64 does not compile under emulation.
-Both pinned base images (`golang:1.27.4-bookworm` and distroless
-`static-debian13:nonroot`) are digests of OCI image indexes. On 24 November 2026
-their manifest lists, read from the registries, included `linux/amd64` and
-`linux/arm64`.
+Both pinned base images (`golang:1.27.5-bookworm` and distroless
+`static-debian13:nonroot`) are digests of OCI image indexes. The Go index's
+manifest list, read from the registry on 19 December 2026, and the runtime's, read on
+24 November 2026, both included `linux/amd64` and `linux/arm64`.
 
 `scripts/smoke-image.sh IMAGE linux/arm64` checks one loaded platform: the image
 reports that OS and architecture and the user `65532:65532`, `version` names the
@@ -439,7 +441,7 @@ build with the Go version in `go.mod`'s `toolchain` line:
 ```sh
 git clone https://github.com/Soroban-CII/soroindex && cd soroindex
 git checkout vX.Y.Z
-GOTOOLCHAIN=local ./scripts/build-release.sh vX.Y.Z   # needs go1.27.4 and python3
+GOTOOLCHAIN=local ./scripts/build-release.sh vX.Y.Z   # needs go1.27.5 and python3
 curl -fsSLO https://github.com/Soroban-CII/soroindex/releases/download/vX.Y.Z/SHA256SUMS
 mkdir -p published && mv SHA256SUMS published/
 ./scripts/compare-release.sh published dist/vX.Y.Z

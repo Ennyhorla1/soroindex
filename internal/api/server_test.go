@@ -232,10 +232,10 @@ func TestUpgradesSSEStreaming(t *testing.T) {
 		}
 		// Contract 2: version at ledger 15
 		id2 := "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB"
-		if err := tx.UpsertContract(ctx, store.ContractRow{ID: id2, Kind: "wasm_ref", CurrentWasmHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", ExecRefOwner: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC", ExecRefTag: "v1", UpdatedLedger: 15}); err != nil {
+		if err := tx.UpsertContract(ctx, store.ContractRow{ID: id2, Kind: "wasm_ref", CurrentWasmHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", ExecRefOwner: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC", ExecRefTag: "v1", UpdatedLedger: 15}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tx.SetVersion(ctx, store.Version{ContractID: id2, WasmHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", ExecRefOwner: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC", ExecRefTag: "v1", FromLedger: 15}); err != nil {
+		if _, err := tx.SetVersion(ctx, store.Version{ContractID: id2, WasmHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", ExecRefOwner: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC", ExecRefTag: "v1", FromLedger: 15}); err != nil {
 			t.Fatal(err)
 		}
 		if err := tx.SetLastLedger(ctx, 20); err != nil {
@@ -300,6 +300,13 @@ func TestUpgradesSSEStreaming(t *testing.T) {
 	events := strings.Count(bodyStr, "data: ")
 	if events < 3 {
 		t.Fatalf("expected at least 3 events, got %d: %s", events, bodyStr)
+	}
+	// Every event's data is one VersionChange, as docs/schemas publishes it.
+	schemas := publishedSchemas(t)
+	for _, line := range strings.Split(bodyStr, "\n") {
+		if data, ok := strings.CutPrefix(line, "data: "); ok {
+			checkAgainstSchema(t, schemas, "version-change", []byte(data))
+		}
 	}
 
 	// Test resume via since parameter - only events after ledger 15.

@@ -1,0 +1,16 @@
+{
+  "description": "getNetwork answers 503 on every call. sync gives up after its six attempts, exits 1 with rpc_unavailable, and creates no database.",
+  "faults": [
+    { "method": "getNetwork", "calls": "1-", "status": 503 }
+  ],
+  "sync_args": ["--start-ledger", "1"],
+  "expect": {
+    "exit": 1,
+    "error_code": "rpc_unavailable",
+    "error_contains": "status 503",
+    "no_database": true,
+    "last_ledger": null,
+    "last_protocol": null,
+    "min_calls": { "getNetwork": 6 }
+  }
+}
