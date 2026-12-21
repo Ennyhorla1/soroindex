@@ -495,36 +495,61 @@ func (c *Client) GetHealth(ctx context.Context) (*HealthResponse, error) {
 
 // --- /v1/events/upgrades (SSE) ---
 
-// UpgradesStream streams contract version upgrade events via SSE.
-// The context controls the lifetime of the stream. Each event is sent
-// to the handler function. The handler should return quickly to avoid
-// blocking the stream. If the handler returns an error, the stream stops.
-func (c *Client) UpgradesStream(ctx context.Context, since uint32, handler func(VersionChange) error) error {
+// WatchUpgradesOptions configures upgrade stream monitoring.
+type WatchUpgradesOptions struct {
+	Contracts []string
+	Since     uint32
+}
+
+// WatchUpgrades streams contract upgrade events with automatic reconnection and Last-Event-ID resumption.
+func (c *Client) WatchUpgrades(ctx context.Context, opts WatchUpgradesOptions, handler func(VersionChange) error) error {
+	lastEventID := ""
+	if opts.Since > 0 {
+		lastEventID = fmt.Sprintf("%d", opts.Since)
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+
 	q := url.Values{}
-	if since > 0 {
-		q.Set("since", fmt.Sprintf("%d", since))
+		if len(opts.Contracts) > 0 {
+			q.Set("contracts", strings.Join(opts.Contracts, ","))
 	}
 	u := c.baseURL + "/v1/events/upgrades"
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
+
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Accept", "text/event-stream")
+		if lastEventID != "" {
+			req.Header.Set("Last-Event-ID", lastEventID)
+		}
 	if c.network != "" {
 		req.Header.Set("network", c.network)
 	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return err
+			// Connection dropped or failed; wait before retrying unless context is done.
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(1 * time.Second):
+				continue
 	}
-	defer func() { _ = resp.Body.Close() }()
+		}
 
 	if resp.StatusCode >= 400 {
 		body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
 		var errResp ErrorResponse
 		if json.Unmarshal(body, &errResp) == nil && errResp.Error.Code != "" {
 			return &errResp.Error
@@ -532,54 +557,83 @@ func (c *Client) UpgradesStream(ctx context.Context, since uint32, handler func(
 		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
 	}
 
-	// Parse SSE events.
-	return parseSSE(resp.Body, handler)
+		err = parseSSEWithID(resp.Body, func(id string, change VersionChange) error {
+			if id != "" {
+				lastEventID = id
+}
+			return handler(change)
+		})
+		_ = resp.Body.Close()
+
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			// Brief backoff before reconnecting on disconnect
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(1 * time.Second):
+				continue
+			}
+		}
+	}
+}
+
+// UpgradesStream streams contract version upgrade events via SSE.
+func (c *Client) UpgradesStream(ctx context.Context, since uint32, handler func(VersionChange) error) error {
+	opts := WatchUpgradesOptions{Since: since}
+	return c.WatchUpgrades(ctx, opts, handler)
 }
 
 // parseSSE parses Server-Sent Events from the response body.
 func parseSSE(body io.Reader, handler func(VersionChange) error) error {
-	// Simple SSE parser: events are separated by blank lines.
-	// Each event has fields like "id: 123", "data: {...}".
+	return parseSSEWithID(body, func(id string, change VersionChange) error {
+		return handler(change)
+	})
+}
+
+// parseSSEWithID parses Server-Sent Events and passes event ID and data to handler.
+func parseSSEWithID(body io.Reader, handler func(string, VersionChange) error) error {
 	var data strings.Builder
+	var eventID string
 	buf := make([]byte, 4096)
 	for {
 		n, err := body.Read(buf)
+		serverChunk := string(buf[:n])
 		if n > 0 {
-			chunk := string(buf[:n])
-			lines := strings.Split(chunk, "\n")
+			lines := strings.Split(serverChunk, "\n")
 			for _, line := range lines {
 				line = strings.TrimSuffix(line, "\r")
 				if line == "" {
-					// End of event - process it.
 					if data.Len() > 0 {
 						var change VersionChange
-						if err := json.Unmarshal([]byte(data.String()), &change); err != nil {
-							// Skip malformed events.
-						} else if err := handler(change); err != nil {
+						if json.Unmarshal([]byte(data.String()), &change) == nil {
+							if err := handler(eventID, change); err != nil {
 							return err
+						}
 						}
 						data.Reset()
 					}
+					eventID = ""
 					continue
 				}
 				if strings.HasPrefix(line, "id:") {
-					_ = strings.TrimSpace(line[3:]) // event ID, not used but parsed for spec compliance
+					eventID = strings.TrimSpace(line[3:])
 				} else if strings.HasPrefix(line, "data:") {
 					if data.Len() > 0 {
 						data.WriteString("\n")
 					}
 					data.WriteString(strings.TrimSpace(line[5:]))
 				}
-				// Ignore other fields like "retry:", "event:", etc.
 			}
 		}
 		if err != nil {
 			if err == io.EOF {
-				// Process any pending event.
 				if data.Len() > 0 {
 					var change VersionChange
-					if err := json.Unmarshal([]byte(data.String()), &change); err == nil {
-						_ = handler(change)
+					if json.Unmarshal([]byte(data.String()), &change) == nil {
+						_ = handler(eventID, change)
 					}
 				}
 				return nil
