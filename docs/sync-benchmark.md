@@ -75,6 +75,8 @@ Based on memory profiling (`go tool pprof -text -sample_index=alloc_space mem.pr
 
 Mainnet produces ~1 ledger every ~5 seconds. At 790 ledgers/s, the indexer can easily keep up with mainnet throughput even with a single CPU core. The current bottleneck is XDR/base64 processing, not database writes.
 
+Measured mainnet figures for a whole index, including RPC requests and memory while following, are in [Operating at scale](operating-at-scale.md).
+
 ## Running the Benchmark
 
 ```bash
@@ -113,4 +115,28 @@ limits the speed-up. At 100 ms, the default pool is 3.4 times faster than main.
 
 ```sh
 go test -run '^$' -bench BenchmarkSeedRPCLatency -benchtime 3x ./internal/ingest/
+```
+
+## Seed write throughput with prepared statements (issue #316)
+
+`BenchmarkSeedThroughput` (`internal/ingest/seed_bench_test.go`) seeds 10,000
+contracts over 500 distinct Wasm hashes through the fake RPC with no
+artificial latency, so the cost is dominated by SQLite writes. Each batch of
+200 contracts is one transaction; without prepared statements every insert is
+parsed per row, with them once per transaction.
+
+Measured on 2026-12-20 on linux/amd64 (2 CPUs), go1.27.5, with
+`-benchtime 3x`:
+
+| Configuration | Contracts/second | Wasm fetched |
+| --- | --- | --- |
+| Before (`exec` per row) | 1,247 | 500 |
+| After (prepared per transaction) | 2,520 | 500 |
+
+Prepared statements roughly double seed write throughput. Every write stays
+idempotent (`ON CONFLICT ... DO UPDATE`), and the fault-injection and replay
+tests still pass.
+
+```sh
+go test -run '^$' -bench BenchmarkSeedThroughput -benchtime=3x ./internal/ingest/
 ```

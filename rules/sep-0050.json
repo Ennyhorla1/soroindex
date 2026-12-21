@@ -1,7 +1,7 @@
 {
   "sep": 50,
-  "ruleset_version": "sep50-v0.1.0",
-  "source": "stellar/stellar-protocol ecosystem/sep-0050.md, Version 0.1.0, Created 2025-03-10; diffed against live text on 2026-11-20",
+  "ruleset_version": "sep50-v0.2.0",
+  "source": "stellar/stellar-protocol ecosystem/sep-0050.md, Version 0.2.0, Updated 2026-12-11, commit 347763fe47; events quoted from its Events section, functions unchanged since Version 0.1.0; diffed against live text on 2026-12-20",
   "required": [
     {"fn": "balance",             "inputs": [["Address"]],                                                       "output": ["u64"]},
     {"fn": "owner_of",            "inputs": [["u32","u64","u128","u256"]],                                       "output": ["Address"]},
@@ -15,5 +15,13 @@
     {"fn": "symbol",              "inputs": [],                                                                  "output": ["String"]},
     {"fn": "token_uri",           "inputs": [["u32","u64","u128","u256"]],                                       "output": ["String"]}
   ],
-  "optional": []
+  "optional": [],
+  "events": [
+    {"name": "transfer",        "topics": [["Address"],["Address"]],     "data": [["u32","u64","u128","u256"]],                   "data_format": "single-value"},
+    {"name": "approve",         "topics": [["Address"],["u32","u64","u128","u256"]], "data": [["Address"],["u32"]],                         "data_format": "map"},
+    {"name": "approve_for_all", "topics": [["Address"]],                "data": [["Address"],["u32"]],                         "data_format": "map"},
+    {"name": "mint",            "topics": [["Address"]],                "data": [["u32","u64","u128","u256"]],                   "data_format": "single-value"},
+    {"name": "metadata",        "topics": [],                           "data": [["u32","u64","u128","u256"]],                   "data_format": "single-value"},
+    {"name": "batch_metadata",  "topics": [],                           "data": [["u32","u64","u128","u256"],["u32","u64","u128","u256"]], "data_format": "map"}
+  ]
 }

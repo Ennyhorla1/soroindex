@@ -1,0 +1,50 @@
+.TH "SEP47IDX-serve" "1"
+.SH NAME
+sep47idx-serve \- serve the index through the read-only JSON API
+.SH SYNOPSIS
+.B sep47idx serve
+.RI [ options ]
+.SH DESCRIPTION
+serve the index through the read-only JSON API
+.SH OPTIONS
+.nf
+Usage of serve:
+  -addr string
+        HTTP listen address (default ":8080")
+  -config string
+        path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
+  -cors-allowed-origins string
+        comma-separated allowed browser origins; empty allows all (env SEP47IDX_CORS_ALLOWED_ORIGINS)
+  -db string
+        SQLite database path (env SEP47IDX_DB; default ./data/<network>.db)
+  -idle-timeout duration
+        maximum time to wait for next request on keep-alive connection (default 1m0s)
+  -json
+        print JSON (env SEP47IDX_JSON)
+  -max-header-bytes int
+        maximum size of request headers in bytes (default 16384)
+  -metrics
+        serve Prometheus-text request counts and latency histograms at /metrics
+  -network string
+        network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK) (default "testnet")
+  -rate-limit int
+        requests per minute per peer IP; 0 disables limiting
+  -read-header-timeout duration
+        maximum time to read request headers (default 5s)
+  -read-timeout duration
+        maximum time to read request body (default 20s)
+  -rpc-concurrency int
+        RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY) (default 4)
+  -rpc-header-name string
+        HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME)
+  -rpc-header-value string
+        value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
+  -rpc-timeout duration
+        timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
+  -rpc-url string
+        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -wait-for-db duration
+        duration to wait for the database to be initialized by sync
+  -write-timeout duration
+        maximum time to write response (default 20s)
+.fi

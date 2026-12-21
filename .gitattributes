@@ -1,3 +1,11 @@
+# Check out every text file with LF, on every platform. Tests compare
+# generated output byte for byte with committed files: API snapshots
+# (internal/api/testdata/snapshots), the fixture section of docs/api.md,
+# docs/errors.md and docs/data-dictionary.md. With Windows' default
+# core.autocrlf=true those would check out as CRLF and every comparison
+# would fail. text=auto leaves binary files (testdata/wasm) alone.
+* text=auto eol=lf
+
 # Keep these files with LF line endings so Go tests comparing JSON output pass
 # on Windows (core.autocrlf=true would otherwise convert them to CRLF).
 testdata/vectors/*.json text eol=lf

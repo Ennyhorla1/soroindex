@@ -9,6 +9,8 @@ strict: true
 
 theme:
   name: material
+  # Only the version banner (overrides/main.html); kept out of the pages.
+  custom_dir: docs/overrides
   features:
     - navigation.sections
     - content.code.copy
@@ -19,6 +21,18 @@ theme:
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
       toggle: {icon: material/brightness-4, name: Light mode}
+
+exclude_docs: |
+  overrides/
+
+# One docs version per release tag plus "dev" for main, published by mike
+# from .github/workflows/docs.yml. "latest" is the newest release and the
+# site's default; every other version shows the banner in overrides/main.html.
+extra:
+  version:
+    provider: mike
+    default: latest
+    alias: true
 
 markdown_extensions:
   - admonition
@@ -34,16 +48,28 @@ nav:
   - Introduction: index.md
   - Trust tiers: trust-tiers.md
   - Tutorial: tutorial_sep41.md
+  - Cookbook: cookbook.md
+  - API reference: api_deprecation.md
   - How it works: how-it-works.md
   - Threat model: threat-model.md
   - Architecture: architecture.md
+  - Design decisions:
+      - Overview: decisions/index.md
+      - Keep trust tiers separate: decisions/trust-tiers.md
+      - Parse declarations leniently: decisions/sep47-parsing.md
+      - Match function types: decisions/interface-matching.md
+      - Use one SQLite file per network: decisions/sqlite-per-network.md
+      - Never execute Wasm: decisions/no-wasm-execution.md
+      - Track CAP-85 references: decisions/cap-85-references.md
   - CLI reference: cli.md
   - CLI error catalog: errors.md
   - HTTP API: api.md
-  - "/v1 Compatibility and Deprecation Policy": api_deprecation.md
+  - Response schemas: schemas.md
   - For contract authors: contract-authors.md
   - Writing a rule file: rule-files.md
   - Self-hosting: self-hosting.md
+  - Operating at scale: operating-at-scale.md
+  - Data dictionary: data-dictionary.md
   - Query benchmark: query-benchmark.md
   - Query plans: query-plans.md
   - Adoption report: adoption.md

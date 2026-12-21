@@ -1,0 +1,32 @@
+.TH "SEP47IDX-stats" "1"
+.SH NAME
+sep47idx-stats \- show stored adoption gap anomalies and sync progress
+.SH SYNOPSIS
+.B sep47idx stats
+.RI [ options ]
+.SH DESCRIPTION
+show stored adoption gap anomalies and sync progress
+.SH OPTIONS
+.nf
+Usage of stats:
+  -config string
+        path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
+  -db string
+        SQLite database path (env SEP47IDX_DB; default ./data/<network>.db)
+  -json
+        print JSON (env SEP47IDX_JSON)
+  -lag
+        also read the RPC's latest ledger and report sync lag (network call)
+  -network string
+        network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK) (default "testnet")
+  -rpc-concurrency int
+        RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY) (default 4)
+  -rpc-header-name string
+        HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME)
+  -rpc-header-value string
+        value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
+  -rpc-timeout duration
+        timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
+  -rpc-url string
+        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+.fi

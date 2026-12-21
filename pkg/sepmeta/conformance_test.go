@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
@@ -36,6 +37,7 @@ var conformanceDifferences = map[string]string{ // #nosec G101 -- difference IDs
 	"leading-zero":     "Python accepts 041 as 41 even in strict mode; sepmeta strict drops it",
 	"prefixed-token":   "Python skips SEP-41; sepmeta lenient reads it as 41 with an anomaly",
 	"unicode-digits":   "Python accepts non-ASCII decimal digits; sepmeta requires ASCII",
+	"unicode-space":    "Python strips Unicode whitespace such as NBSP; sepmeta trims ASCII whitespace only",
 	"oversized-digits": "Python accepts 7+ digit numbers; sepmeta drops them",
 	"oversized-value":  "Python splits a sep value over 4 KiB; sepmeta accepts nothing from it",
 	"strict-raises":    "Python strict mode raises for the whole contract; sepmeta strict drops the token",
@@ -254,11 +256,93 @@ func partDifference(part string, py struct {
 	case AnomalyPrefixedToken:
 		return "prefixed-token"
 	case AnomalyNonNumeric:
-		return "unicode-digits"
+		if d := unicodeDifference(part, pySEP(py.Lenient)); d != "" {
+			return d
+		}
 	case AnomalyOversized:
 		return "oversized-digits"
 	}
 	return "unexplained part " + strconv.Quote(part)
+}
+
+// unicodeDifference names the reason Python read pySEP from a part that
+// sepmeta, which trims and reads ASCII only, calls non_numeric. Each reason
+// must reproduce Python's number, so a part that merely looks similar is
+// not explained by it. "" means neither reason fits.
+func unicodeDifference(part string, pySEP int) string {
+	core := strings.TrimFunc(part, unicode.IsSpace)
+	if core == "" {
+		return ""
+	}
+	if core != strings.Trim(part, " \t\n\r\v\f") {
+		// Non-ASCII whitespace around the number, which sepmeta keeps.
+		if n, err := strconv.Atoi(core); err == nil && isASCIIDigits(core) && n == pySEP {
+			return "unicode-space"
+		}
+		return ""
+	}
+	n := 0
+	nonASCII := false
+	for _, r := range core {
+		d := decimalValue(r)
+		if d < 0 || n > 1e6 {
+			return ""
+		}
+		nonASCII = nonASCII || r > unicode.MaxASCII
+		n = n*10 + d
+	}
+	if nonASCII && n == pySEP {
+		return "unicode-digits"
+	}
+	return ""
+}
+
+// decimalValue is the value of a Unicode decimal digit (category Nd), as
+// Python's int() reads it, or -1. Unicode guarantees that Nd characters come
+// in runs of ten, zero to nine in code point order, so the value is the
+// distance from the start of the run.
+func decimalValue(r rune) int {
+	if !unicode.IsDigit(r) {
+		return -1
+	}
+	zero := r
+	for zero > 0 && unicode.IsDigit(zero-1) && r-zero < 9 {
+		zero--
+	}
+	return int(r-zero) % 10
+}
+
+// composed is the whole-contract answer that follows from per-part answers:
+// the SEPs in first-seen order without repeats, or a failure if any part
+// failed. Both Python and sepmeta document their whole-contract result as
+// exactly this, so checking it ties every whole-contract difference to the
+// part differences that explain it.
+func composed(parts []sepsResult) sepsResult {
+	out := sepsResult{OK: true, SEPs: []int{}}
+	for _, p := range parts {
+		if !p.OK {
+			return sepsResult{OK: false}
+		}
+		for _, n := range p.SEPs {
+			if !slicesContains(out.SEPs, n) {
+				out.SEPs = append(out.SEPs, n)
+			}
+		}
+	}
+	return out
+}
+
+func slicesContains(xs []int, x int) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
+
+func sameSEPs(a, b []int) bool {
+	return len(a) == len(b) && (len(a) == 0 || reflect.DeepEqual(a, b))
 }
 
 func TestConformanceWithStellarCLIAndPythonSDK(t *testing.T) {
@@ -376,14 +460,24 @@ func TestConformanceWithStellarCLIAndPythonSDK(t *testing.T) {
 				t.Fatalf("%d sep values, Python recorded %d", len(values), len(rec.Py.Parts))
 			}
 			partDiffs := 0
+			var pyLax, pyStrictParts, sepLax, sepStrict []sepsResult
 			for i, val := range values {
 				parts := strings.Split(val, ",")
 				if len(parts) != len(rec.Py.Parts[i]) {
 					t.Fatalf("value %d: %d parts, Python recorded %d", i, len(parts), len(rec.Py.Parts[i]))
 				}
+				for _, p := range rec.Py.Parts[i] {
+					pyLax = append(pyLax, p.Lenient)
+					pyStrictParts = append(pyStrictParts, p.Strict)
+				}
 				if len(val) > maxValueBytes {
 					note("oversized-value") // sepmeta does not split it at all
 					continue
+				}
+				for _, p := range parts {
+					one := []MetaEntry{{SEPMetaKey, p}}
+					sepLax = append(sepLax, sepsResult{OK: true, SEPs: ParseSEP47(one, Lenient).SEPs})
+					sepStrict = append(sepStrict, sepsResult{OK: true, SEPs: ParseSEP47(one, Strict).SEPs})
 				}
 				for j, p := range parts {
 					if rec.Py.Parts[i][j].Part != p {
@@ -399,7 +493,21 @@ func TestConformanceWithStellarCLIAndPythonSDK(t *testing.T) {
 				}
 			}
 
-			// Whole contract: any disagreement must follow from the parts.
+			// Whole contract: each tool's answer is the composition of its own
+			// per-part answers, so a whole-contract disagreement is exactly
+			// the part disagreements above and nothing else.
+			if c := composed(pyLax); !sameSEPs(c.SEPs, rec.Py.Seps.SEPs) {
+				t.Errorf("Python lenient %v is not the composition of its parts %v", rec.Py.Seps.SEPs, c.SEPs)
+			}
+			if c := composed(pyStrictParts); c.OK != rec.Py.SepsStrict.OK || !sameSEPs(c.SEPs, rec.Py.SepsStrict.SEPs) {
+				t.Errorf("Python strict ok=%v %v is not the composition of its parts: ok=%v %v", rec.Py.SepsStrict.OK, rec.Py.SepsStrict.SEPs, c.OK, c.SEPs)
+			}
+			if c := composed(sepLax); !sameSEPs(c.SEPs, v.lenient.SEPs) {
+				t.Errorf("sepmeta lenient %v is not the composition of its parts %v", v.lenient.SEPs, c.SEPs)
+			}
+			if c := composed(sepStrict); !sameSEPs(c.SEPs, v.strict.SEPs) {
+				t.Errorf("sepmeta strict %v is not the composition of its parts %v", v.strict.SEPs, c.SEPs)
+			}
 			if !reflect.DeepEqual(rec.Py.Seps.SEPs, v.lenient.SEPs) && partDiffs == 0 && !contains(diffs, "oversized-value") {
 				t.Errorf("lenient: Python %v, sepmeta %v, with no part-level difference to explain it", rec.Py.Seps.SEPs, v.lenient.SEPs)
 			}

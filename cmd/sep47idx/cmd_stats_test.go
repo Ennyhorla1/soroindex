@@ -24,6 +24,13 @@ func TestStatsCLIStoredSnapshot(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &d); err != nil || d.LastLedger != 10 || d.TotalContracts != 1 || d.Adoption.DeclaringContracts != 1 || d.RulesetVersions[41] == "" {
 		t.Fatal(out.String())
 	}
+	if d.QueuedWasmFetches != 0 || d.OldestQueuedWasmLedger != nil {
+		t.Fatalf("unexpected empty-queue stats: %+v", d)
+	}
+	out.Reset()
+	if code := run([]string{"stats"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "Wasm fetch retry queue: 0; oldest queued ledger: none") {
+		t.Fatalf("text queue stats: exit=%d, output=%s, err=%s", code, out.String(), errb.String())
+	}
 	if code := run([]string{"stats", "extra"}, &bytes.Buffer{}, &bytes.Buffer{}); code != 1 {
 		t.Fatal(code)
 	}

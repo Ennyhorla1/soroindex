@@ -1,0 +1,378 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soroban-cii.github.io/soroindex/latest/schemas/wasm-detail.schema.json",
+  "title": "WasmDetail",
+  "description": "soroindex API response: GET /v1/wasm/{hash}. Generated alongside docs/openapi.yaml components.schemas.WasmDetail and checked against it, and against every golden snapshot and fuzzed response, by go test.",
+  "type": "object",
+  "required": [
+    "wasm_hash",
+    "meta",
+    "claims",
+    "anomalies",
+    "interface_matches",
+    "contracts",
+    "next_cursor",
+    "parse_status",
+    "parse_error",
+    "parser_version",
+    "interface_version",
+    "interface_prerelease",
+    "as_of_ledger"
+  ],
+  "properties": {
+    "wasm_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "meta": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "description": "Every contractmetav0 entry; null when the Wasm has none recorded",
+      "items": {
+        "$ref": "#/$defs/MetaKV"
+      }
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WasmClaim"
+      }
+    },
+    "anomalies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WasmAnomaly"
+      }
+    },
+    "interface_matches": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/InterfaceMatch"
+      }
+    },
+    "contracts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ContractSummary"
+      }
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "parse_status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "partial",
+        "error",
+        "archived"
+      ]
+    },
+    "parse_error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "parser_version": {
+      "type": "string"
+    },
+    "interface_version": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Protocol the code was built against, from contractenvmetav0; null when absent or unreadable"
+    },
+    "interface_prerelease": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Pre-release number from contractenvmetav0; null when absent or unreadable"
+    },
+    "as_of_ledger": {
+      "type": "integer",
+      "description": "Last indexed ledger",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  },
+  "$defs": {
+    "ExecRef": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "CAP-85 executable reference; null unless kind is wasm_ref",
+      "required": [
+        "owner",
+        "tag"
+      ],
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Owner contract, a C... strkey",
+          "pattern": "^C[A-Z2-7]{55}$"
+        },
+        "tag": {
+          "type": "string",
+          "description": "Executable tag"
+        }
+      }
+    },
+    "ContractSummary": {
+      "type": "object",
+      "required": [
+        "contract_id",
+        "kind",
+        "wasm_hash",
+        "exec_ref",
+        "archived"
+      ],
+      "properties": {
+        "contract_id": {
+          "type": "string",
+          "description": "C... strkey",
+          "pattern": "^C[A-Z2-7]{55}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "wasm",
+            "wasm_ref",
+            "sac"
+          ]
+        },
+        "wasm_hash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "64 lowercase hex characters; null for a SAC or an unresolved wasm_ref",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "exec_ref": {
+          "$ref": "#/$defs/ExecRef"
+        },
+        "archived": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Signature": {
+      "type": "object",
+      "required": [
+        "inputs",
+        "outputs"
+      ],
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "description": "Canonical input type names, in order",
+          "items": {
+            "type": "string"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "description": "Canonical output type names",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Mismatch": {
+      "type": "object",
+      "required": [
+        "fn",
+        "reason",
+        "expected",
+        "actual"
+      ],
+      "properties": {
+        "fn": {
+          "type": "string",
+          "description": "Function name"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "types",
+            "duplicate"
+          ],
+          "description": "types: present with other types; duplicate: present more than once"
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "Present and true only for an optional function"
+        },
+        "expected": {
+          "$ref": "#/$defs/Signature"
+        },
+        "actual": {
+          "$ref": "#/$defs/Signature"
+        }
+      }
+    },
+    "Coverage": {
+      "type": "object",
+      "required": [
+        "required_ok",
+        "optional_ok",
+        "extra"
+      ],
+      "properties": {
+        "required_ok": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "optional_ok": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "extra": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "InterfaceMatch": {
+      "type": "object",
+      "required": [
+        "sep",
+        "ruleset_version",
+        "status",
+        "ok_count",
+        "missing",
+        "mismatched",
+        "matched_variants",
+        "matched_version"
+      ],
+      "properties": {
+        "sep": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ruleset_version": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "match",
+            "partial",
+            "mismatch",
+            "no_spec"
+          ]
+        },
+        "ok_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mismatched": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mismatch"
+          }
+        },
+        "matched_variants": {
+          "type": "object",
+          "description": "Rule position (e.g. transfer.inputs[1]) to the accepted type the spec used",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "extra": {
+          "type": "array",
+          "description": "Spec functions no rule mentions; present when the functions are stored",
+          "items": {
+            "type": "string"
+          }
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "matched_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Newest ruleset version this interface matches in full; null when none does"
+        }
+      }
+    },
+    "MetaKV": {
+      "type": "object",
+      "required": [
+        "key",
+        "value"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      }
+    },
+    "WasmClaim": {
+      "type": "object",
+      "required": [
+        "sep",
+        "source",
+        "raw_token",
+        "anomaly"
+      ],
+      "properties": {
+        "sep": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source": {
+          "type": "string"
+        },
+        "raw_token": {
+          "type": "string"
+        },
+        "anomaly": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "WasmAnomaly": {
+      "type": "object",
+      "description": "A token that produced no claim",
+      "required": [
+        "raw_token",
+        "anomaly"
+      ],
+      "properties": {
+        "raw_token": {
+          "type": "string"
+        },
+        "anomaly": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -13,11 +13,13 @@ import (
 // Tx is one write transaction. The indexer writes each batch (a seed chunk
 // or a range of ledgers) in a single Tx, so a crash leaves either all of it
 // or none of it. Every write is idempotent: replaying a batch changes
-// nothing.
+// nothing. Insert statements are prepared once per transaction and reused,
+// so a large seed pays the parse cost once instead of once per row.
 type Tx struct {
 	tx      *sql.Tx
-	failAt  int // test-only: fail at the N-th exec call (1-based)
-	callNum int // test-only: counter for exec calls
+	stmts   map[string]*sql.Stmt // prepared statements, keyed by query text
+	failAt  int                  // test-only: fail at the N-th exec call (1-based)
+	callNum int                  // test-only: counter for exec calls
 }
 
 // Begin starts a write transaction.
@@ -29,7 +31,7 @@ func (s *Store) Begin(ctx context.Context) (*Tx, error) {
 	if err != nil {
 		return nil, fmt.Errorf("begin: %w", err)
 	}
-	return &Tx{tx: tx}, nil
+	return &Tx{tx: tx, stmts: map[string]*sql.Stmt{}}, nil
 }
 
 // BeginWithFailAt starts a write transaction that will fail at the N-th
@@ -42,19 +44,34 @@ func (s *Store) BeginWithFailAt(ctx context.Context, failAt int) (*Tx, error) {
 	if err != nil {
 		return nil, fmt.Errorf("begin: %w", err)
 	}
-	return &Tx{tx: tx, failAt: failAt}, nil
+	return &Tx{tx: tx, stmts: map[string]*sql.Stmt{}, failAt: failAt}, nil
 }
 
-// Commit commits the transaction.
-func (t *Tx) Commit() error { return t.tx.Commit() }
+// Commit commits the transaction and closes all prepared statements.
+func (t *Tx) Commit() error {
+	err := t.tx.Commit()
+	t.closeStmts()
+	return err
+}
 
 // Rollback abandons the transaction; it is a no-op after Commit.
 func (t *Tx) Rollback() error {
 	err := t.tx.Rollback()
+	t.closeStmts()
 	if errors.Is(err, sql.ErrTxDone) {
 		return nil
 	}
 	return err
+}
+
+// closeStmts closes every prepared statement owned by the transaction.
+// Database/sql closes them on commit/rollback too, but closing explicitly
+// releases server-side resources as soon as the batch ends.
+func (t *Tx) closeStmts() {
+	for _, s := range t.stmts {
+		_ = s.Close()
+	}
+	t.stmts = nil
 }
 
 func (t *Tx) exec(ctx context.Context, what, q string, args ...any) error {
@@ -62,10 +79,38 @@ func (t *Tx) exec(ctx context.Context, what, q string, args ...any) error {
 	if t.failAt > 0 && t.callNum == t.failAt {
 		return fmt.Errorf("injected failure at exec #%d (%s)", t.failAt, what)
 	}
-	if _, err := t.tx.ExecContext(ctx, q, args...); err != nil {
+	stmt, err := t.statement(ctx, q)
+	if err != nil {
+		return fmt.Errorf("%s: prepare %s: %w", what, q, err)
+	}
+	if _, err := stmt.ExecContext(ctx, args...); err != nil {
 		return fmt.Errorf("%s: %w", what, err)
 	}
 	return nil
+}
+
+// statement prepares q once per transaction and caches the statement. The
+// same query text reuses the prepared statement, so a seed that inserts
+// thousands of claims pays the parse cost once per transaction instead of
+// once per row.
+func (t *Tx) statement(ctx context.Context, q string) (*sql.Stmt, error) {
+	if s, ok := t.stmts[q]; ok {
+		return s, nil
+	}
+	s, err := t.tx.PrepareContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	t.stmts[q] = s
+	return s, nil
+}
+
+// Exec runs raw SQL inside the transaction. It goes through the same
+// prepared-statement cache as every other write, so it is idempotent-safe
+// and counts toward the transaction's exec-call budget. Tests use it to
+// build inconsistent states directly in SQL (§5.8).
+func (t *Tx) Exec(ctx context.Context, q string, args ...any) error {
+	return t.exec(ctx, "raw "+q, q, args...)
 }
 
 // SetState writes a sync_state value inside the transaction.
@@ -427,17 +472,17 @@ type WasmFetchQueueRow struct {
 }
 
 // QueueWasmFetch adds a hash to the retry queue, or updates an existing
-// entry's error and next_retry_at. Called when FetchCode fails for a hash
-// after RPC retries are exhausted.
-func (t *Tx) QueueWasmFetch(ctx context.Context, hash, errorMsg, nextRetryAt string) error {
+// entry's error and next_retry_at. firstFailedLedger records the ledger being
+// indexed when the first fetch failed; zero means that the ledger is unknown.
+func (t *Tx) QueueWasmFetch(ctx context.Context, hash string, firstFailedLedger uint32, errorMsg, nextRetryAt string) error {
 	return t.exec(ctx, "queue wasm fetch "+hash, `
-INSERT INTO wasm_fetch_queue (hash, first_failed_at, last_attempt_at, attempt_count, next_retry_at, last_error)
-VALUES (?, ?, NULL, 1, ?, ?)
+INSERT INTO wasm_fetch_queue (hash, first_failed_at, first_failed_ledger, last_attempt_at, attempt_count, next_retry_at, last_error)
+VALUES (?, ?, ?, NULL, 1, ?, ?)
 ON CONFLICT (hash) DO UPDATE SET
   last_error = excluded.last_error,
   next_retry_at = excluded.next_retry_at,
   attempt_count = wasm_fetch_queue.attempt_count + 1`,
-		hash, timeNowRFC3339(), nextRetryAt, errorMsg)
+		hash, timeNowRFC3339(), nullLedger(firstFailedLedger), nextRetryAt, errorMsg)
 }
 
 // UpdateWasmFetchAttempt records a retry attempt for a queued hash.

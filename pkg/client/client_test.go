@@ -2,10 +2,12 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -366,6 +368,35 @@ func TestClientGetStats(t *testing.T) {
 	}
 	if stats.TotalContracts != 3 {
 		t.Fatalf("wrong total: %d", stats.TotalContracts)
+	}
+
+	// The adoption counters must be what the server sent, field by field.
+	// /v1/stats serves store.Totals with its Go field names (LiveSAC, ...),
+	// so read the raw body the same way and compare.
+	resp, err := http.Get(srv.URL + "/v1/stats")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var raw struct {
+		Adoption store.Totals `json:"adoption"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if raw.Adoption.LiveWasmRef != 1 || raw.Adoption.MeasuredContracts == 0 {
+		t.Fatalf("fixture adoption = %+v, want one live wasm_ref and measured contracts", raw.Adoption)
+	}
+	b, err := json.Marshal(stats.Adoption)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got store.Totals
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, raw.Adoption) {
+		t.Fatalf("client adoption %+v, server sent %+v", stats.Adoption, raw.Adoption)
 	}
 }
 

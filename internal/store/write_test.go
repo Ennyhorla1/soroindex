@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 )
@@ -186,7 +187,7 @@ func TestWasmFetchQueueQueueing(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
 	inTx(t, s, func(tx *Tx) error {
-		return tx.QueueWasmFetch(ctx, "aa", "connection timeout", "2026-01-01T00:00:30Z")
+		return tx.QueueWasmFetch(ctx, "aa", 42, "connection timeout", "2026-01-01T00:00:30Z")
 	})
 	count, err := s.CountWasmFetchQueue(ctx)
 	if err != nil || count != 1 {
@@ -204,7 +205,7 @@ func TestWasmFetchQueueQueueing(t *testing.T) {
 	}
 	// Second queue call should increment attempt_count and update next_retry_at
 	inTx(t, s, func(tx *Tx) error {
-		return tx.QueueWasmFetch(ctx, "aa", "still failing", "2026-01-01T00:01:00Z")
+		return tx.QueueWasmFetch(ctx, "aa", 50, "still failing", "2026-01-01T00:01:00Z")
 	})
 	count, err = s.CountWasmFetchQueue(ctx)
 	if err != nil || count != 1 {
@@ -217,13 +218,18 @@ func TestWasmFetchQueueQueueing(t *testing.T) {
 	if queued[0].LastAttemptAt != nil {
 		t.Fatalf("LastAttemptAt should still be nil (QueueWasmFetch doesn't set it), got %v", *queued[0].LastAttemptAt)
 	}
+	var firstFailedLedger sql.NullInt64
+	if err := s.DB.QueryRowContext(ctx, `SELECT first_failed_ledger FROM wasm_fetch_queue WHERE hash = ?`, "aa").Scan(&firstFailedLedger); err != nil ||
+		!firstFailedLedger.Valid || firstFailedLedger.Int64 != 42 {
+		t.Fatalf("first failed ledger = %v, err %v; want 42 retained from initial queueing", firstFailedLedger, err)
+	}
 }
 
 func TestWasmFetchQueueRetrySuccess(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
 	inTx(t, s, func(tx *Tx) error {
-		return tx.QueueWasmFetch(ctx, "aa", "timeout", "2026-01-01T00:00:30Z")
+		return tx.QueueWasmFetch(ctx, "aa", 42, "timeout", "2026-01-01T00:00:30Z")
 	})
 	inTx(t, s, func(tx *Tx) error {
 		return tx.UpdateWasmFetchAttempt(ctx, "aa", "success", "2026-01-01T00:01:00Z")
@@ -253,7 +259,7 @@ func TestWasmFetchQueuePermanentFailure(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
 	inTx(t, s, func(tx *Tx) error {
-		return tx.QueueWasmFetch(ctx, "aa", "not found", "2026-01-01T00:00:30Z")
+		return tx.QueueWasmFetch(ctx, "aa", 42, "not found", "2026-01-01T00:00:30Z")
 	})
 	// Simulate multiple retries
 	for i := 0; i < 5; i++ {

@@ -28,10 +28,14 @@ for line in sorted(set(modules.splitlines())):
 goroot = pathlib.Path(subprocess.check_output([go, 'env', 'GOROOT'], text=True).strip())
 licenses['licenses/Go-LICENSE'] = (goroot / 'LICENSE').read_bytes()
 manifest = json.dumps({'version': version, 'source_commit': commit, 'source_tree_dirty': bool(subprocess.check_output(['git', 'status', '--porcelain'], text=True)), 'compiler': subprocess.check_output([go, 'version'], text=True).strip()}, indent=2).encode() + b'\n'
+man_pages = sorted((root / 'man').glob('sep47idx-*.1'))
+if not man_pages:
+    raise SystemExit('no generated man pages; run make man')
 checksums = []
 for target in ('linux_amd64', 'linux_arm64', 'darwin_amd64', 'darwin_arm64'):
     name = f'sep47idx_{version}_{target}.tar.gz'
     files = dict(licenses, **{'sep47idx': (out / target / 'sep47idx').read_bytes(), 'LICENSE': (root / 'LICENSE').read_bytes(), 'BUILD.json': manifest})
+    files.update({'man/man1/' + page.name: page.read_bytes() for page in man_pages})
     with (out / name).open('wb') as destination:
         with gzip.GzipFile(filename='', fileobj=destination, mode='wb', mtime=epoch) as compressed:
             with tarfile.open(fileobj=compressed, mode='w') as archive:

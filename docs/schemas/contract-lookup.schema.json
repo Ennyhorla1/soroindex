@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soroban-cii.github.io/soroindex/latest/schemas/contract-lookup.schema.json",
+  "title": "ContractLookup",
+  "description": "soroindex API response: GET /v1/contracts?ids=. Generated alongside docs/openapi.yaml components.schemas.ContractLookup and checked against it, and against every golden snapshot and fuzzed response, by go test.",
+  "type": "object",
+  "required": [
+    "contracts",
+    "not_found",
+    "parser_version",
+    "as_of_ledger"
+  ],
+  "properties": {
+    "contracts": {
+      "type": "array",
+      "description": "Found contracts in request order, archived ones included",
+      "items": {
+        "$ref": "#/$defs/ContractSummary"
+      }
+    },
+    "not_found": {
+      "type": "array",
+      "description": "Every requested ID the index does not know",
+      "items": {
+        "type": "string"
+      }
+    },
+    "parser_version": {
+      "type": "string"
+    },
+    "as_of_ledger": {
+      "type": "integer",
+      "description": "Last indexed ledger",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  },
+  "$defs": {
+    "ExecRef": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "CAP-85 executable reference; null unless kind is wasm_ref",
+      "required": [
+        "owner",
+        "tag"
+      ],
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Owner contract, a C... strkey",
+          "pattern": "^C[A-Z2-7]{55}$"
+        },
+        "tag": {
+          "type": "string",
+          "description": "Executable tag"
+        }
+      }
+    },
+    "ContractSummary": {
+      "type": "object",
+      "required": [
+        "contract_id",
+        "kind",
+        "wasm_hash",
+        "exec_ref",
+        "archived"
+      ],
+      "properties": {
+        "contract_id": {
+          "type": "string",
+          "description": "C... strkey",
+          "pattern": "^C[A-Z2-7]{55}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "wasm",
+            "wasm_ref",
+            "sac"
+          ]
+        },
+        "wasm_hash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "64 lowercase hex characters; null for a SAC or an unresolved wasm_ref",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "exec_ref": {
+          "$ref": "#/$defs/ExecRef"
+        },
+        "archived": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

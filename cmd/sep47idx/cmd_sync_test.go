@@ -167,6 +167,15 @@ func TestEC2E2EFullPipeline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to open store: %v", err)
 	}
+	// Close the store when the test ends. Registered before the server's
+	// cleanup, so it runs after the server has stopped. Leaving it open
+	// went unnoticed on Linux and macOS, but Windows will not delete an
+	// open file, so t.TempDir's cleanup failed the test there.
+	t.Cleanup(func() {
+		if err := storeObj.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
 	s, err := api.New(api.Options{Store: storeObj, Network: "testnet"})
 	if err != nil {
 		t.Fatalf("failed to create API handler: %v", err)

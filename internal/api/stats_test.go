@@ -17,7 +17,8 @@ func TestStatsAdoptionAndGap(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &d); err != nil {
 		t.Fatal(err)
 	}
-	if d.TotalContracts != 4 || d.Adoption.LiveSAC != 1 || d.Adoption.MeasuredContracts != 3 || d.Adoption.DeclaringContracts != 2 || d.Adoption.GapContracts != 1 || d.LastLedger != 100 || d.Network != "testnet" || d.RulesetVersions[41] != "current" {
+	if d.TotalContracts != 4 || d.Adoption.LiveSAC != 1 || d.Adoption.MeasuredContracts != 3 || d.Adoption.DeclaringContracts != 2 || d.Adoption.GapContracts != 1 || d.LastLedger != 100 || d.Network != "testnet" || d.RulesetVersions[41] != "current" ||
+		d.QueuedWasmFetches != 0 || d.OldestQueuedWasmLedger != nil {
 		t.Fatalf("%+v", d)
 	}
 	if w := serve(t, s, "/v1/stats?limit=1"); w.Code != 400 {

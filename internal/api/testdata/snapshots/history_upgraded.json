@@ -56,7 +56,7 @@
           "declared": false,
           "inferred": {
             "status": "mismatch",
-            "ruleset_version": "sep50-v0.1.0",
+            "ruleset_version": "sep50-v0.2.0",
             "missing": [
               "approve_for_all",
               "get_approved",
@@ -162,7 +162,7 @@
           "declared": false,
           "inferred": {
             "status": "mismatch",
-            "ruleset_version": "sep56-v0.1.2",
+            "ruleset_version": "sep56-v0.1.2-r1",
             "missing": [
               "convert_to_assets",
               "convert_to_shares",
@@ -265,7 +265,7 @@
           "declared": false,
           "inferred": {
             "status": "mismatch",
-            "ruleset_version": "sep50-v0.1.0",
+            "ruleset_version": "sep50-v0.2.0",
             "missing": [
               "approve_for_all",
               "get_approved",
@@ -371,7 +371,7 @@
           "declared": false,
           "inferred": {
             "status": "mismatch",
-            "ruleset_version": "sep56-v0.1.2",
+            "ruleset_version": "sep56-v0.1.2-r1",
             "missing": [
               "burn",
               "burn_from",
@@ -423,7 +423,17 @@
           "source": "interface-match",
           "anomaly": null
         }
-      ]
+      ],
+      "changes": {
+        "inferred": {
+          "gained": [
+            41
+          ],
+          "lost": [
+            41
+          ]
+        }
+      }
     }
   ],
   "parser_version": "1",

@@ -1,11 +1,24 @@
 # Builds the MkDocs site and publishes it to GitHub Pages
-# (https://soroban-cii.github.io/soroindex/). Pages must be set to
-# "GitHub Actions" as its source (scripts/repo-settings.sh does this).
+# (https://soroban-cii.github.io/soroindex/) as versioned docs, with mike:
+#
+# - a push to main publishes the "dev" version, titled "dev (main, unreleased)";
+# - a release tag vX.Y.Z publishes version X.Y.Z. The newest non-pre-release
+#   tag also takes the "latest" alias, which is the site's default;
+# - a manual run with a tag (re)publishes that tag's docs. Run it once for
+#   each release that predates versioned docs (v0.1.0).
+#
+# mike keeps every version in the gh-pages branch. The deploy job uploads
+# that branch as the Pages artifact, so Pages keeps "GitHub Actions" as its
+# source (scripts/repo-settings.sh). Pull requests only build, strictly.
+# The tutorial job reruns the offline tutorial steps on pull requests and
+# pushes to main; it runs on code changes too, since they can change outputs.
 name: docs
 
 on:
   push:
     branches: [main]
+    # GitHub does not apply the path filter below to tag pushes.
+    tags: ["v*.*.*"]
     paths:
       - "docs/**"
       - "mkdocs.yml"
@@ -14,26 +27,59 @@ on:
       - "scripts/extract-systemd-units.py"
       - "cmd/sep47idx/**"
       - ".github/workflows/docs.yml"
+      # The tutorial's offline outputs come from this code and data.
+      - "cmd/**"
+      - "internal/**"
+      - "pkg/**"
+      - "rules/**"
+      - "migrations/**"
+      - "testdata/wasm/**"
+      - "scripts/tutorialrpc/**"
+      - "scripts/check_tutorial.py"
+      - "go.mod"
+      - "go.sum"
   pull_request:
     paths:
       - "docs/**"
       - "mkdocs.yml"
       - "report/ADOPTION.md"
       - "CONTRIBUTING.md"
-      - "scripts/extract-systemd-units.py"
-      - "cmd/sep47idx/**"
       - ".github/workflows/docs.yml"
+      # The tutorial's offline outputs come from this code and data.
+      - "cmd/**"
+      - "internal/**"
+      - "pkg/**"
+      - "rules/**"
+      - "migrations/**"
+      - "testdata/wasm/**"
+      - "scripts/tutorialrpc/**"
+      - "scripts/check_tutorial.py"
+      - "go.mod"
+      - "go.sum"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose docs to publish, e.g. v0.1.0. Leave empty to publish main as dev."
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
+env:
+  GO_VERSION: "1.27.5"
+  # Stop setup-go from auto-switching toolchains: use exactly GO_VERSION.
+  GOTOOLCHAIN: local
+
+# Publishing runs one at a time and is never cancelled half-way, because each
+# run commits to gh-pages. Pull request builds cancel superseded runs.
 concurrency:
-  group: docs-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && format('docs-{0}', github.ref) || 'docs-publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,10 +88,101 @@ jobs:
           python-version: "3.13"
       - run: pip install -r docs/requirements.txt
       - run: mkdocs build --strict
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        if: github.event_name != 'pull_request'
+
+  # Reruns every offline step of docs/tutorial_sep41.md and docs/cookbook.md against the fixture
+  # network (scripts/tutorialrpc) and fails if any output changed (#310).
+  tutorial:
+    if: github.event_name != 'workflow_dispatch' && github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          path: site
+          go-version: ${{ env.GO_VERSION }}
+      - run: python3 -m unittest discover -s scripts -p test_check_tutorial.py
+      - run: python3 scripts/check_tutorial.py
+      - run: python3 scripts/check_tutorial.py docs/cookbook.md
+
+  publish:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # mike commits to the gh-pages branch, never to main
+    steps:
+      - name: choose the ref and version
+        id: v
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="${INPUT_TAG:-}"
+          fi
+          if [[ -z "$tag" ]]; then
+            if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+              echo "::error::dev docs are published from main only (got $GITHUB_REF)"
+              exit 1
+            fi
+            {
+              echo "ref=$GITHUB_SHA"
+              echo "version=dev"
+              echo "title=dev (main, unreleased)"
+              echo "tag="
+            } >> "$GITHUB_OUTPUT"
+          else
+            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::'$tag' is not a release tag (vX.Y.Z)"
+              exit 1
+            fi
+            {
+              echo "ref=refs/tags/$tag"
+              echo "version=${tag#v}"
+              echo "title=${tag#v}"
+              echo "tag=$tag"
+            } >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.v.outputs.ref }}
+          fetch-depth: 0 # mike needs gh-pages history; tags decide "latest"
+      # The picker, banner and pinned tools come from the commit running this
+      # workflow, so a tag cut before versioned docs (v0.1.0) gets them too.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .docs-tooling
+          sparse-checkout: |
+            docs/overrides
+            docs/requirements.txt
+            scripts/docs-publish.sh
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+      - run: pip install -r .docs-tooling/docs/requirements.txt
+      - name: publish with mike
+        shell: bash
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          TITLE: ${{ steps.v.outputs.title }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages:gh-pages || echo "no gh-pages branch yet; mike creates it"
+          .docs-tooling/scripts/docs-publish.sh --push .docs-tooling "$VERSION" "$TITLE" "$TAG"
+      - name: collect the gh-pages tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/site"
+          git archive gh-pages | tar -x -C "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/site
 
   # The units in docs/self-hosting.md are extracted and checked by systemd
   # itself. The flags they pass are checked against the binary by
@@ -71,8 +208,7 @@ jobs:
         run: systemd-analyze verify "$RUNNER_TEMP"/units/*.service
 
   deploy:
-    if: github.event_name != 'pull_request'
-    needs: build
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
       pages: write
