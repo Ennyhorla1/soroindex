@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soroban-cii.github.io/soroindex/latest/schemas/version-change.schema.json",
+  "title": "VersionChange",
+  "description": "soroindex API response: GET /v1/events/upgrades (the data of each event). Generated alongside docs/openapi.yaml components.schemas.VersionChange and checked against it, and against every golden snapshot and fuzzed response, by go test.",
+  "type": "object",
+  "required": [
+    "contract_id",
+    "previous_wasm_hash",
+    "new_wasm_hash",
+    "ledger",
+    "kind",
+    "exec_ref"
+  ],
+  "properties": {
+    "contract_id": {
+      "type": "string",
+      "pattern": "^C[A-Z2-7]{55}$"
+    },
+    "previous_wasm_hash": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "new_wasm_hash": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ledger": {
+      "type": "integer",
+      "description": "Ledger the change happened at",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "wasm",
+        "wasm_ref",
+        "sac"
+      ]
+    },
+    "exec_ref": {
+      "$ref": "#/$defs/ExecRef"
+    }
+  },
+  "$defs": {
+    "ExecRef": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "CAP-85 executable reference; null unless kind is wasm_ref",
+      "required": [
+        "owner",
+        "tag"
+      ],
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Owner contract, a C... strkey",
+          "pattern": "^C[A-Z2-7]{55}$"
+        },
+        "tag": {
+          "type": "string",
+          "description": "Executable tag"
+        }
+      }
+    }
+  }
+}

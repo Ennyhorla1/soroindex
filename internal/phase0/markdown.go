@@ -68,7 +68,13 @@ func RenderAdoption(sums []Summary) string {
 
 		p("### Declarations (`sep` meta)\n\n| | By unique hash | By contract |\n| --- | ---: | ---: |\n")
 		p("| Declares any SEP | %s | %s |\n", fmtRate(s.DeclaresAny.ByHash), fmtRate(s.DeclaresAny.ByContract))
-		if s.DeclaresAny.Wilson95 != nil {
+		switch {
+		case s.DeclaresAny.Wilson95 != nil && s.DeclaresAny.ByContractWeighted != nil:
+			p("\nWeighted by stratum, the by-contract rate is %.2f%% (effective sample size %.0f), with a 95%% Wilson interval of %.2f%% to %.2f%%. ",
+				s.DeclaresAny.ByContractWeighted.Pct, s.DeclaresAny.ByContractWeighted.EffectiveN, s.DeclaresAny.Wilson95.Low, s.DeclaresAny.Wilson95.High)
+			p("Each stratum gave the same number of contracts whatever its size, so each is weighted by the population it stands for (see Method). ")
+			p("The interval covers sampling error only; the sample is drawn by activity (see Method), which it does not correct for.\n")
+		case s.DeclaresAny.Wilson95 != nil:
 			p("\n95%% Wilson interval for the by-contract rate: %.2f%% to %.2f%%. ", s.DeclaresAny.Wilson95.Low, s.DeclaresAny.Wilson95.High)
 			if h := s.DeclaresAny.Wilson95ByHash; h != nil {
 				p("95%% Wilson interval for the by-hash rate: %.2f%% to %.2f%%. ", h.Low, h.High)

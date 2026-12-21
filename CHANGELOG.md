@@ -14,6 +14,42 @@
 - Add a 95% Wilson interval for the testnet by-hash declaration rate
   (`wilson95_by_hash`) beside the by-contract one in the summary JSON and
   `ADOPTION.md` (#335).
+- Add `TestSyncSurvivesSIGKILL` (build tag `killresume`, `make kill-resume`),
+  run nightly by the `integration` workflow. It builds `sep47idx` and
+  `scripts/fakerpc`, kills `sync` with SIGKILL at 50 or more random moments
+  chosen from a logged seed, restarts it until it finishes, and checks every
+  table equals an uninterrupted run. `scripts/fakerpc` gains an `activity`
+  scenario field that puts Wasm uploads, contract creations, upgrades, Stellar
+  Asset Contracts and executable references in its ledgers, and logs the
+  address it bound, so `-addr 127.0.0.1:0` works (#321).
+- Add events to the SEP-50 and SEP-56 rule files, quoted from each SEP's
+  Events section. SEP-50 moves to v0.2.0 (`sep50-v0.2.0`): `transfer`, `mint`
+  and the new `metadata` carry a single value, `approve`, `approve_for_all` and
+  the new `batch_metadata` a map. SEP-56 gains `deposit` and `withdraw`
+  (`sep56-v0.1.2-r1`). Event rules take an optional `data_format`; an event with
+  the right types in another layout is mismatched with reason `data_format`.
+  New fixtures `nft_sep50_v2` (match) and `vault_sep56_bad_events` (mismatch).
+  `--recompute` now recomputes a Wasm for every rule file whose version moved:
+  it used to skip a Wasm for every SEP after the first one it was stale for
+  (#320).
+- Build the golden Wasm fixtures in a container image:
+  `testdata/contracts/Dockerfile` pins `rust:1.98.1-slim-bookworm` by digest
+  and checks stellar-cli 28.0.0 and Go 1.27.5 against their published SHA-256
+  sums. `scripts/build-fixtures.sh` builds the image and runs in it (`--host`
+  keeps the old local-tools path), and the `fixtures` workflow does the same,
+  fails unless every rebuilt file is byte-identical, and uploads what it built
+  (#322).
+- Weight the testnet sample's strata in the by-contract declare rate and its
+  95% Wilson interval. Every stratum gives the same quota whatever its size, so
+  the pooled rate over-represented quiet strata. A simulation
+  (`TestSampleIntervalCoverage`) showed the old interval covering the true rate
+  in only 57.8% of runs when the rate differed between strata of unequal size.
+  Each sampled contract is now weighted by the contracts its stratum is
+  estimated to hold, and the interval is taken at Kish's effective sample
+  size; across nine simulated populations it covers the true rate in 94.0% to
+  100.0% of runs. The summary gains `declares_any.by_contract_weighted` and
+  per-stratum ledger and contract counts under `sample`. The committed
+  2026-10-07 testnet report is unchanged until the next run (#323).
 - Add `sep47idx diff <hashA> <hashB>`, which compares two stored Wasm: metadata
   keys, declared SEPs and anomalies, functions added, removed or changed, and the
   inferred verdict for each SEP. It reads only stored data, and `--json` sorts

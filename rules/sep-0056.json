@@ -1,7 +1,7 @@
 {
   "sep": 56,
-  "ruleset_version": "sep56-v0.1.2",
-  "source": "stellar/stellar-protocol ecosystem/sep-0056.md, Version 0.1.2, Updated 2026-11-16; diffed against live text on 2026-11-20",
+  "ruleset_version": "sep56-v0.1.2-r1",
+  "source": "stellar/stellar-protocol ecosystem/sep-0056.md, Version 0.1.2, Updated 2026-11-16, commit 23d0cd3daa; events quoted from its Events section (r1 adds them); diffed against live text on 2026-12-20",
   "required": [
     {"fn": "allowance",        "inputs": [["Address"],["Address"]],                                   "output": ["i128"]},
     {"fn": "approve",          "inputs": [["Address"],["Address"],["i128"],["u32"]],                  "output": []},
@@ -31,5 +31,9 @@
     {"fn": "preview_redeem",   "inputs": [["i128"]],                                                  "output": ["i128"]},
     {"fn": "redeem",           "inputs": [["i128"],["Address"],["Address"],["Address"]],              "output": ["i128"]}
   ],
-  "optional": []
+  "optional": [],
+  "events": [
+    {"name": "deposit",  "topics": [["Address"],["Address"],["Address"]], "data": [["i128"],["i128"]], "data_format": "map"},
+    {"name": "withdraw", "topics": [["Address"],["Address"],["Address"]], "data": [["i128"],["i128"]], "data_format": "map"}
+  ]
 }

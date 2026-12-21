@@ -141,9 +141,148 @@ func TestContractCLIMatchEvidence(t *testing.T) {
 		t.Fatal(code, errb.String())
 	}
 	got := out.String()
-	if strings.Contains(got, "Missing:") || strings.Contains(got, "Mismatched") {
-		t.Errorf("unexpected evidence lines for match status:\n%s", got)
+		if strings.Contains(got, "Missing:") || strings.Contains(got, "Mismatched") {
+			t.Errorf("unexpected evidence lines for match status:\n%s", got)
+		}
+}
+
+func TestContractHistoryChangesUpgradeFullToPartial(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "upgrade.db")
+	ctx := context.Background()
+	s, err := store.Open(ctx, db, store.Options{Passphrase: config.Testnet.Passphrase})
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer func() { _ = s.Close() }()
+
+	id, err := strkey.Encode(strkey.VersionByteContract, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullHash := strings.Repeat("a", 64)
+	partialHash := strings.Repeat("b", 64)
+
+	tx, err := s.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Version 1: token_full_sep, declares and matches SEP-41.
+	if err := tx.UpsertWasm(ctx, store.WasmRow{Hash: fullHash, ParseStatus: "ok", ParserVersion: "1"}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.UpsertContract(ctx, store.ContractRow{ID: id, Kind: "wasm", CurrentWasmHash: fullHash}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if _, err := tx.SetVersion(ctx, store.Version{ContractID: id, WasmHash: fullHash, FromLedger: 10}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.ReplaceClaims(ctx, fullHash, "sep47-meta", []store.ClaimRow{{SEP: 41, RawToken: "41"}}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.UpsertMatch(ctx, store.MatchRow{
+		Hash:             fullHash,
+		SEP:              41,
+		RulesetVersion:   "sep41-v0.5.2",
+		Status:           "match",
+		OKCount:          10,
+		MissingJSON:      "[]",
+		MismatchedJSON:   "[]",
+		MatchedVariantsJSON: "{}",
+		ComputedAt:       "2026-10-07T00:00:00Z",
+	}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	// Version 2: token_partial, still declares SEP-41 but infers only partial
+	// (missing burn and burn_from).
+	if err := tx.UpsertWasm(ctx, store.WasmRow{Hash: partialHash, ParseStatus: "ok", ParserVersion: "1"}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.UpsertContract(ctx, store.ContractRow{ID: id, Kind: "wasm", CurrentWasmHash: partialHash, UpdatedLedger: 20}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if _, err := tx.SetVersion(ctx, store.Version{ContractID: id, WasmHash: partialHash, FromLedger: 20}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.ReplaceClaims(ctx, partialHash, "sep47-meta", []store.ClaimRow{{SEP: 41, RawToken: "41"}}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.UpsertMatch(ctx, store.MatchRow{
+		Hash:             partialHash,
+		SEP:              41,
+		RulesetVersion:   "sep41-v0.5.2",
+		Status:           "partial",
+		OKCount:          8,
+		MissingJSON:      `["burn","burn_from"]`,
+		MismatchedJSON:   "[]",
+		MatchedVariantsJSON: "{}",
+		ComputedAt:       "2026-10-07T00:00:00Z",
+	}); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.SetLastLedger(ctx, 20); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("SEP47IDX_DB", db)
+
+	var out, errb bytes.Buffer
+	if code := run([]string{"contract", id, "--history", "--json"}, &out, &errb); code != 0 {
+		t.Fatal(code, errb.String())
+	}
+	var h store.HistoryDetail
+	if err := json.Unmarshal(out.Bytes(), &h); err != nil {
+		t.Fatalf("json: %v\n%s", err, out.String())
+	}
+	if len(h.History) != 2 {
+		t.Fatalf("expected 2 versions, got %d", len(h.History))
+	}
+	// First version: nothing to compare against.
+	if h.History[0].Changes != nil {
+		t.Fatalf("first version should have nil changes, got %+v", h.History[0].Changes)
+	}
+	// Second version: inferred changed from match to partial.
+	ch := h.History[1].Changes
+	if ch == nil {
+		t.Fatal("second version should have changes")
+	}
+	if ch.Inferred == nil {
+		t.Fatalf("expected inferred changes, got %+v", ch)
+	}
+	if !slicesEqual(ch.Inferred.Gained, []int{41}) {
+		t.Fatalf("inferred gained = %v, want [41]", ch.Inferred.Gained)
+	}
+	if !slicesEqual(ch.Inferred.Lost, []int{41}) {
+		t.Fatalf("inferred lost = %v, want [41]", ch.Inferred.Lost)
+	}
+	if ch.Declared != nil {
+		t.Fatalf("declared should be unchanged (SEP-41 still declared), got %+v", ch.Declared)
+	}
+}
+
+func slicesEqual(a, b []int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // lifetimeFixture indexes one contract; with is true it records a TTL and the

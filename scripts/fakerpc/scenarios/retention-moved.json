@@ -1,0 +1,16 @@
+{
+  "description": "The node retains ledgers 1..450 when sync starts, then prunes to 300.. after the first 200-ledger batch is committed. sync keeps that batch, refuses to skip 201..299, and exits 1 with retention_gap.",
+  "latest_ledger": 450,
+  "faults": [
+    { "method": "getLedgers", "calls": "3-", "oldest_ledger": 300 }
+  ],
+  "sync_args": ["--start-ledger", "1"],
+  "expect": {
+    "exit": 1,
+    "error_code": "retention_gap",
+    "error_contains": "last 200, oldest 300",
+    "last_ledger": 200,
+    "last_protocol": null,
+    "min_calls": { "getLedgers": 3 }
+  }
+}

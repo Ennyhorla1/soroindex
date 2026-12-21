@@ -44,13 +44,61 @@ func Wilson(n, of int) Interval {
 	if of == 0 {
 		return Interval{0, 100}
 	}
+	return wilson(float64(n)/float64(of), float64(of))
+}
+
+// wilson is the 95% Wilson score interval for proportion p observed over
+// nn trials. nn need not be whole: StratifiedWilson passes an effective
+// sample size.
+func wilson(p, nn float64) Interval {
 	const z = 1.959963984540054
-	p := float64(n) / float64(of)
-	nn := float64(of)
 	den := 1 + z*z/nn
 	center := (p + z*z/(2*nn)) / den
 	half := z * math.Sqrt(p*(1-p)/nn+z*z/(4*nn*nn)) / den
 	return Interval{Low: 100 * math.Max(0, center-half), High: 100 * math.Min(1, center+half)}
+}
+
+// StratumTally counts one stratum's sampled contracts for StratifiedWilson.
+type StratumTally struct {
+	Declaring int     // measured contracts that declare any SEP
+	Measured  int     // sampled contracts in the by-contract denominator
+	Weight    float64 // population contracts each sampled contract stands for
+}
+
+// WeightedRate is a by-contract rate estimated from a stratified sample.
+type WeightedRate struct {
+	Pct float64 `json:"pct"`
+	// EffectiveN is Kish's effective sample size, (Σw)²/Σw²: the size of
+	// an unweighted sample that would be as precise. It equals the measured
+	// count when every weight is the same.
+	EffectiveN float64 `json:"effective_n"`
+}
+
+// StratifiedWilson estimates a declare rate from a sample that took an
+// equal quota from strata of unequal size, and returns it with its 95%
+// Wilson interval. Pooling such a sample without weights estimates the
+// wrong rate whenever the strata differ, and the interval then misses the
+// true rate far more often than 5% of the time (see
+// TestSampleIntervalCoverage). Each stratum's contracts are weighted by
+// the population they stand for, and the Wilson interval is taken at
+// Kish's effective sample size so that unequal weights widen it. With
+// equal weights this is exactly Wilson(declaring, measured).
+func StratifiedWilson(strata []StratumTally) (WeightedRate, Interval) {
+	var sw, sw2, sy float64
+	for _, t := range strata {
+		if t.Measured == 0 || t.Weight <= 0 {
+			continue
+		}
+		m := float64(t.Measured)
+		sw += m * t.Weight
+		sw2 += m * t.Weight * t.Weight
+		sy += float64(t.Declaring) * t.Weight
+	}
+	if sw == 0 {
+		return WeightedRate{}, Interval{0, 100}
+	}
+	p, neff := sy/sw, sw*sw/sw2
+	return WeightedRate{Pct: 100 * p, EffectiveN: neff}, wilson(p, neff)
 }
 
 // Pair counts something by unique Wasm hash and by contract.
@@ -125,9 +173,14 @@ type Summary struct {
 	} `json:"hashes"`
 
 	DeclaresAny struct {
-		ByHash     Rate      `json:"by_hash"`
-		ByContract Rate      `json:"by_contract"`
-		Wilson95   *Interval `json:"wilson95_by_contract,omitempty"` // sample networks only
+		ByHash     Rate `json:"by_hash"`
+		ByContract Rate `json:"by_contract"`
+		// ByContractWeighted is the by-contract rate with each stratum
+		// weighted by the population it stands for (sample networks with
+		// per-stratum ledger counts only). Wilson95 is its interval; for an
+		// older summary without it, Wilson95 is over the unweighted rate.
+		ByContractWeighted *WeightedRate `json:"by_contract_weighted,omitempty"`
+		Wilson95           *Interval     `json:"wilson95_by_contract,omitempty"` // sample networks only
 		// Wilson95ByHash is the same interval for the by-hash rate. Summaries
 		// written before it existed lack it; rendering then omits the line.
 		Wilson95ByHash *Interval `json:"wilson95_by_hash,omitempty"` // sample networks only

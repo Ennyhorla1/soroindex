@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/Soroban-CII/soroindex/internal/config"
 	"github.com/Soroban-CII/soroindex/internal/store"
@@ -52,6 +53,11 @@ func runContract(args []string, stdout, stderr io.Writer) int {
 				}
 				if _, err = fmt.Fprintf(stdout, "%d..%s  %s\n", v.FromLedger, to, hash); err != nil {
 					return err
+				}
+				if v.Changes != nil {
+					if err = printChanges(stdout, v.Changes); err != nil {
+						return err
+					}
 				}
 				if err = printClaims(stdout, v.Claims); err != nil {
 					return err
@@ -180,4 +186,43 @@ func printClaims(out io.Writer, claims []store.ClaimDetail) error {
 		}
 	}
 	return nil
+}
+
+func printChanges(out io.Writer, changes *store.Changes) error {
+	if changes == nil {
+		return nil
+	}
+	if changes.Declared != nil {
+		tc := changes.Declared
+		if _, err := fmt.Fprintf(out, "  declared: gained=%v lost=%v\n", intList(tc.Gained), intList(tc.Lost)); err != nil {
+			return err
+		}
+	}
+	if changes.Inferred != nil {
+		tc := changes.Inferred
+		if _, err := fmt.Fprintf(out, "  inferred: gained=%v lost=%v\n", intList(tc.Gained), intList(tc.Lost)); err != nil {
+			return err
+		}
+	}
+	if changes.Protocol != nil {
+		tc := changes.Protocol
+		if _, err := fmt.Fprintf(out, "  protocol: gained=%v lost=%v\n", intList(tc.Gained), intList(tc.Lost)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func intList(xs []int) string {
+	if len(xs) == 0 {
+		return "-"
+	}
+	b := strings.Builder{}
+	for i, x := range xs {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, "SEP-%d", x)
+	}
+	return b.String()
 }

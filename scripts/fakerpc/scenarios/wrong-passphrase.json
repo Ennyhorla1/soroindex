@@ -1,0 +1,14 @@
+{
+  "description": "The RPC serves mainnet while sync is configured for testnet. sync checks getNetwork first, exits 1 with network_mismatch, and creates no database.",
+  "network_passphrase": "Public Global Stellar Network ; September 2015",
+  "sync_args": ["--start-ledger", "1"],
+  "expect": {
+    "exit": 1,
+    "error_code": "network_mismatch",
+    "error_contains": "serves \"Public Global Stellar Network ; September 2015\", not testnet",
+    "no_database": true,
+    "last_ledger": null,
+    "last_protocol": null,
+    "min_calls": { "getNetwork": 1 }
+  }
+}

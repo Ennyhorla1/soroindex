@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // maintenanceFixture builds a small deterministic index (the plan-test
@@ -317,4 +318,35 @@ func TestMaintainRefusals(t *testing.T) {
 			t.Fatal("want error")
 		}
 	})
+}
+
+// BenchmarkCheckConsistencyLarge measures that CheckConsistency finishes in
+// bounded time on a large synthetic database. The catalog fixture builds
+// 5,000 hashes, 5,000 contracts, and tens of thousands of claims and matches;
+// every check is a single indexed count query.
+func BenchmarkCheckConsistencyLarge(b *testing.B) {
+	ctx := context.Background()
+	path := b.TempDir() + "/large.db"
+	f := catalogFixture{Hashes: 5000, Contracts: 5000}
+	if err := f.build(ctx, path); err != nil {
+		b.Fatal(err)
+	}
+	s, err := Open(ctx, path, Options{Passphrase: testnet, ReadOnly: true})
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	rulesets := fixtureRulesets
+	b.ResetTimer()
+	var totalNS int64
+	for range b.N {
+		start := time.Now()
+		checks, err := s.CheckConsistency(ctx, rulesets)
+		if err != nil {
+			b.Fatal(err)
+		}
+		totalNS += time.Since(start).Nanoseconds()
+		_ = checks
+	}
+	b.ReportMetric(float64(totalNS)/float64(b.N)/1e6, "ms/op")
 }

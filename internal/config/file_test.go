@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"flag"
 	"io"
 	"os"
@@ -173,7 +174,14 @@ func TestApplyFile(t *testing.T) {
 
 	t.Run("config key in file is silently ignored (no self-referential error)", func(t *testing.T) {
 		inner := writeConfig(t, `{"network":"mainnet"}`)
-		path := writeConfig(t, `{"network":"futurenet","config":"`+inner+`"}`)
+		// Encode the path as JSON rather than pasting it between quotes:
+		// a Windows temp path (C:\Users\...) is full of backslashes, which
+		// are escape sequences inside a JSON string.
+		innerJSON, err := json.Marshal(inner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := writeConfig(t, `{"network":"futurenet","config":`+string(innerJSON)+`}`)
 		fs := flag.NewFlagSet("x", flag.ContinueOnError)
 		fs.String("config", "", "")
 		net := fs.String("network", "testnet", "")

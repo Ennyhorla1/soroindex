@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	sqlite "modernc.org/sqlite"
@@ -320,4 +321,146 @@ func lockErr(err error) error {
 		}
 	}
 	return err
+}
+
+// ConsistencyCheck is the result of one cross-table consistency check.
+type ConsistencyCheck struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Detail string `json:"detail"`
+	Count  int    `json:"count"`
+	Fix    string `json:"fix,omitempty"`
+}
+
+const (
+	consistencyPass = "pass"
+	consistencyFail = "fail"
+)
+
+// maxLedger is treated as an open-ended to_ledger when checking version
+// range overlaps.
+const maxLedger = 4294967295
+
+// CheckConsistency runs read-only cross-table consistency queries. Every
+// check returns a count; a count of 0 is a pass. The database must already
+// be open and its schema validated. rulesets maps SEP number to its loaded
+// ruleset_version; interface_matches rows under any other ruleset_version are
+// reported as inconsistencies.
+func (s *Store) CheckConsistency(ctx context.Context, rulesets map[int]string) ([]ConsistencyCheck, error) {
+	var out []ConsistencyCheck
+
+	n, err := s.contractsWithoutWasm(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, consistencyCheck("contracts-without-wasm", n,
+		"every contract's current wasm hash has a wasm row",
+		"re-sync the affected contracts so their code is indexed"))
+
+	n, err = s.claimsForUnknownHashes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, consistencyCheck("claims-for-unknown-hashes", n,
+		"every wasm_claims row names a stored wasm hash",
+		"re-sync the affected contracts so their code is indexed"))
+
+	n, err = s.matchesWithUnknownRuleset(ctx, rulesets)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, consistencyCheck("matches-with-unknown-ruleset", n,
+		"every interface_match uses a loaded ruleset_version",
+		"run: sep47idx sync --recompute to re-match against the loaded rules"))
+
+	n, err = s.wasmRefsWithoutExecRef(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, consistencyCheck("wasm-refs-without-exec-ref", n,
+		"every wasm_ref contract names a reference in exec_refs",
+		"re-sync the affected contracts so their reference entries are indexed"))
+
+	n, err = s.overlappingVersionRanges(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, consistencyCheck("overlapping-version-ranges", n,
+		"no contract's version ledger ranges overlap",
+		"restore the database from a backup; version history is corrupt"))
+
+	return out, nil
+}
+
+func consistencyCheck(name string, count int, detail, fix string) ConsistencyCheck {
+	c := ConsistencyCheck{Name: name, Detail: detail, Count: count, Fix: fix}
+	if count == 0 {
+		c.Status = consistencyPass
+	} else {
+		c.Status = consistencyFail
+		c.Detail = fmt.Sprintf("%s: %d inconsistent row(s)", detail, count)
+	}
+	return c
+}
+
+func (s *Store) contractsWithoutWasm(ctx context.Context) (int, error) {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT count(*) FROM contracts c
+		WHERE c.current_wasm_hash IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM wasm w WHERE w.hash = c.current_wasm_hash)`).Scan(&n)
+	return n, err
+}
+
+func (s *Store) claimsForUnknownHashes(ctx context.Context) (int, error) {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT count(*) FROM wasm_claims wc
+		WHERE NOT EXISTS (SELECT 1 FROM wasm w WHERE w.hash = wc.wasm_hash)`).Scan(&n)
+	return n, err
+}
+
+func (s *Store) matchesWithUnknownRuleset(ctx context.Context, rulesets map[int]string) (int, error) {
+	versions := make([]string, 0, len(rulesets))
+	for _, v := range rulesets {
+		versions = append(versions, v)
+	}
+	if len(versions) == 0 {
+		// No rules loaded: every match row is inconsistent.
+		var n int
+		err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM interface_matches`).Scan(&n)
+		return n, err
+	}
+	args := make([]any, len(versions))
+	placeholders := make([]string, len(versions))
+	for i, v := range versions {
+		placeholders[i] = "?"
+		args[i] = v
+	}
+	q := `SELECT count(*) FROM interface_matches WHERE ruleset_version NOT IN (` + strings.Join(placeholders, ",") + `)`
+	var n int
+	err := s.DB.QueryRowContext(ctx, q, args...).Scan(&n)
+	return n, err
+}
+
+func (s *Store) wasmRefsWithoutExecRef(ctx context.Context) (int, error) {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT count(*) FROM contracts c
+		WHERE c.kind = 'wasm_ref'
+		  AND NOT EXISTS (
+		    SELECT 1 FROM exec_refs er
+		    WHERE er.owner_contract_id = c.exec_ref_owner AND er.tag = c.exec_ref_tag)`).Scan(&n)
+	return n, err
+}
+
+func (s *Store) overlappingVersionRanges(ctx context.Context) (int, error) {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `
+		SELECT count(*) FROM contract_versions v1
+		JOIN contract_versions v2
+		  ON v1.contract_id = v2.contract_id AND v1.rowid < v2.rowid
+		WHERE v1.from_ledger < COALESCE(v2.to_ledger, ?)
+		  AND v2.from_ledger < COALESCE(v1.to_ledger, ?)`, maxLedger, maxLedger).Scan(&n)
+	return n, err
 }

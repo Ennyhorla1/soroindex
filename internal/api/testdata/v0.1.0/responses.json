@@ -1,0 +1,371 @@
+{
+  "contract_token": {
+    "body": {
+      "archived": false,
+      "as_of_ledger": 5062910,
+      "claims": [
+        {
+          "anomaly": null,
+          "declared": true,
+          "inferred": {
+            "mismatched": [],
+            "missing": [],
+            "ruleset_version": "sep41-v0.5.2",
+            "status": "match"
+          },
+          "protocol": false,
+          "sep": 41,
+          "source": "sep47-meta",
+          "verified": {
+            "run_at": "2026-11-21T00:00:00Z",
+            "stale": false,
+            "tool": "soroban-guard",
+            "tool_version": "0.0.0-fixture",
+            "verdict": "pass"
+          }
+        }
+      ],
+      "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACHTU",
+      "exec_ref": null,
+      "history": [
+        {
+          "exec_ref": null,
+          "from_ledger": 5062909,
+          "to_ledger": null,
+          "wasm_hash": "1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96"
+        }
+      ],
+      "kind": "wasm",
+      "network": "testnet",
+      "parser_version": "1",
+      "wasm_hash": "1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96"
+    },
+    "status": 200
+  },
+  "contracts_declared": {
+    "body": {
+      "contracts": [
+        {
+          "archived": false,
+          "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACHTU",
+          "exec_ref": null,
+          "kind": "wasm",
+          "wasm_hash": "1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96"
+        },
+        {
+          "archived": false,
+          "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGXCU",
+          "exec_ref": null,
+          "kind": "wasm",
+          "wasm_hash": "c51a97e72bb1d51aeebd9c60bfb174fb053a3a76292b9a779707713049eb000c"
+        },
+        {
+          "archived": false,
+          "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJOZE",
+          "exec_ref": null,
+          "kind": "wasm",
+          "wasm_hash": "82e05acf3bcb83adbc7ca8841fae5f7f412fd0cab61aa84015f94da9dc3fb54d"
+        },
+        {
+          "archived": false,
+          "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU",
+          "exec_ref": null,
+          "kind": "wasm",
+          "wasm_hash": "2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880"
+        },
+        {
+          "archived": false,
+          "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPWAU",
+          "exec_ref": {
+            "owner": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASFXV",
+            "tag": "token-v1"
+          },
+          "kind": "wasm_ref",
+          "wasm_hash": "1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96"
+        }
+      ],
+      "next_cursor": null,
+      "parser_version": "1",
+      "tier": "declared"
+    },
+    "status": 200
+  },
+  "contracts_declared_sep41": {
+    "body": {
+      "contracts": [
+        {
+          "archived": false,
+          "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACHTU",
+          "exec_ref": null,
+          "kind": "wasm",
+          "wasm_hash": "1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96"
+        },
+        {
+          "archived": false,
+          "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGXCU",
+          "exec_ref": null,
+          "kind": "wasm",
+          "wasm_hash": "c51a97e72bb1d51aeebd9c60bfb174fb053a3a76292b9a779707713049eb000c"
+        },
+        {
+          "archived": false,
+          "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJOZE",
+          "exec_ref": null,
+          "kind": "wasm",
+          "wasm_hash": "82e05acf3bcb83adbc7ca8841fae5f7f412fd0cab61aa84015f94da9dc3fb54d"
+        },
+        {
+          "archived": false,
+          "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU",
+          "exec_ref": null,
+          "kind": "wasm",
+          "wasm_hash": "2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880"
+        },
+        {
+          "archived": false,
+          "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPWAU",
+          "exec_ref": {
+            "owner": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASFXV",
+            "tag": "token-v1"
+          },
+          "kind": "wasm_ref",
+          "wasm_hash": "1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96"
+        }
+      ],
+      "next_cursor": null,
+      "parser_version": "1",
+      "tier": "declared"
+    },
+    "status": 200
+  },
+  "error_bad_request": {
+    "body": {
+      "error": {
+        "code": "bad_request",
+        "message": "invalid identifier, filter or cursor"
+      }
+    },
+    "status": 400
+  },
+  "error_not_found": {
+    "body": {
+      "error": {
+        "code": "not_found",
+        "message": "not found"
+      }
+    },
+    "status": 404
+  },
+  "health": {
+    "body": {
+      "lag": 5,
+      "last_ledger": 5062910,
+      "latest_ledger": 5062915,
+      "network": "testnet",
+      "status": "ok"
+    },
+    "status": 200
+  },
+  "history_upgraded": {
+    "body": {
+      "as_of_ledger": 5062910,
+      "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU",
+      "history": [
+        {
+          "claims": [
+            {
+              "anomaly": null,
+              "declared": true,
+              "inferred": {
+                "mismatched": [],
+                "missing": [],
+                "ruleset_version": "sep41-v0.5.2",
+                "status": "match"
+              },
+              "protocol": false,
+              "sep": 41,
+              "source": "sep47-meta",
+              "verified": {
+                "run_at": "2026-11-21T00:00:00Z",
+                "stale": true,
+                "tool": "soroban-guard",
+                "tool_version": "0.0.0-fixture",
+                "verdict": "pass"
+              }
+            }
+          ],
+          "exec_ref": null,
+          "from_ledger": 5062909,
+          "to_ledger": 5062910,
+          "wasm_hash": "1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96"
+        },
+        {
+          "claims": [
+            {
+              "anomaly": null,
+              "declared": true,
+              "inferred": {
+                "mismatched": [],
+                "missing": [
+                  "burn",
+                  "burn_from"
+                ],
+                "ruleset_version": "sep41-v0.5.2",
+                "status": "partial"
+              },
+              "protocol": false,
+              "sep": 41,
+              "source": "sep47-meta",
+              "verified": null
+            }
+          ],
+          "exec_ref": null,
+          "from_ledger": 5062910,
+          "to_ledger": null,
+          "wasm_hash": "2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880"
+        }
+      ],
+      "network": "testnet",
+      "next_cursor": null,
+      "parser_version": "1"
+    },
+    "status": 200
+  },
+  "seps": {
+    "body": {
+      "as_of_ledger": 5062910,
+      "next_cursor": null,
+      "parser_version": "1",
+      "ruleset_versions": {
+        "41": "sep41-v0.5.2"
+      },
+      "seps": [
+        {
+          "declared": 1,
+          "inferred": 0,
+          "protocol": 0,
+          "sep": 40,
+          "verified": 0
+        },
+        {
+          "declared": 5,
+          "inferred": 3,
+          "protocol": 1,
+          "sep": 41,
+          "verified": 1
+        }
+      ]
+    },
+    "status": 200
+  },
+  "stats": {
+    "body": {
+      "adoption": {
+        "DeclaringContracts": 5,
+        "DeclaringUsedHashes": 4,
+        "GapContracts": 1,
+        "GapUsedHashes": 1,
+        "LiveSAC": 1,
+        "LiveWasm": 5,
+        "LiveWasmRef": 1,
+        "MeasuredContracts": 6,
+        "SEP41ByContract": {
+          "match": 3,
+          "mismatch": 2,
+          "partial": 1
+        },
+        "SEP41ByUsedHash": {
+          "match": 2,
+          "mismatch": 2,
+          "partial": 1
+        },
+        "UsedHashes": 5,
+        "WasmRefUnresolved": 0
+      },
+      "anomalies": {},
+      "archived_contracts": 12,
+      "last_ledger": 5062910,
+      "network": "testnet",
+      "parser_version": "1",
+      "ruleset_versions": {
+        "41": "sep41-v0.5.2"
+      },
+      "total_contracts": 19
+    },
+    "status": 200
+  },
+  "wasm_token_full_sep": {
+    "body": {
+      "anomalies": [],
+      "as_of_ledger": 5062910,
+      "claims": [
+        {
+          "anomaly": null,
+          "raw_token": "41",
+          "sep": 41,
+          "source": "sep47-meta"
+        }
+      ],
+      "contracts": [
+        {
+          "archived": false,
+          "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACHTU",
+          "exec_ref": null,
+          "kind": "wasm",
+          "wasm_hash": "1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96"
+        },
+        {
+          "archived": false,
+          "contract_id": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPWAU",
+          "exec_ref": {
+            "owner": "CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASFXV",
+            "tag": "token-v1"
+          },
+          "kind": "wasm_ref",
+          "wasm_hash": "1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96"
+        }
+      ],
+      "interface_matches": [
+        {
+          "matched_variants": {
+            "transfer.inputs[1]": "MuxedAddress"
+          },
+          "mismatched": [],
+          "missing": [],
+          "ok_count": 10,
+          "ruleset_version": "sep41-v0.5.2",
+          "sep": 41,
+          "status": "match"
+        }
+      ],
+      "meta": [
+        {
+          "key": "sep",
+          "value": "41"
+        },
+        {
+          "key": "rsver",
+          "value": "1.98.1"
+        },
+        {
+          "key": "rssdkver",
+          "value": "28.0.0#48d506712f964094d14176e2f0b02afcd1054567"
+        },
+        {
+          "key": "rssdk_spec_shaking",
+          "value": "2"
+        },
+        {
+          "key": "cliver",
+          "value": "28.0.0#300aaf69ab100536678bdb641428b06f06b318ea"
+        }
+      ],
+      "next_cursor": null,
+      "parse_error": null,
+      "parse_status": "ok",
+      "parser_version": "1",
+      "wasm_hash": "1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96"
+    },
+    "status": 200
+  }
+}

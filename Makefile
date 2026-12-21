@@ -11,13 +11,18 @@ LDFLAGS   := -s -w -X main.version=$(VERSION)
 
 export CGO_ENABLED := 0
 
-.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs error-catalog tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update clean
+.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs man error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update clean
+.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update kill-resume clean
 
 all: lint test build
 
 ## test: run unit tests with the race-free, network-free default set
 test:
 	$(GO) test ./...
+
+## kill-resume: SIGKILL sync at 50+ random points and compare each resumed database (nightly)
+kill-resume:
+	$(GO) test -v -count=1 -tags killresume -run '^TestSyncSurvivesSIGKILL$$' -timeout 25m ./cmd/sep47idx
 
 ## lint: golangci-lint (version pinned in .github/workflows/ci.yml)
 lint:
@@ -77,7 +82,7 @@ bench-budget-update:
 build:
 	$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $(BINARY) $(PKG)
 
-## fixtures: rebuild golden Wasm under testdata/wasm (needs Rust; CI never does)
+## fixtures: rebuild golden Wasm under testdata/wasm in the pinned image (needs Docker)
 fixtures:
 	./scripts/build-fixtures.sh
 
@@ -85,9 +90,23 @@ fixtures:
 docs:
 	mkdocs build --strict
 
+## man: generate a section-1 page for every CLI command from its flag help
+man:
+	python3 scripts/generate_manpages.py
+
 ## error-catalog: regenerate docs/errors.md from internal/clierr
 error-catalog:
 	./scripts/gen-error-catalog.sh
+
+## data-dictionary: regenerate docs/data-dictionary.md from a freshly migrated
+## database and migrations/dictionary.json
+data-dictionary:
+	./scripts/gen-data-dictionary.sh
+
+## api-reference: regenerate the reference section of docs/api.md from
+## docs/openapi.yaml; internal/apiref's TestReferenceIsCurrent fails when it is stale
+api-reference:
+	$(GO) run ./scripts/apiref
 
 ## rules-check: validate every rules/sep-*.json and rules/history/*.json against rules/schema.json
 CHECK_JSONSCHEMA_VERSION ?= 0.38.2

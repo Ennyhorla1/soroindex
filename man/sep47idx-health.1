@@ -1,0 +1,16 @@
+.TH "SEP47IDX-health" "1"
+.SH NAME
+sep47idx-health \- check HTTP health of a running sep47idx instance
+.SH SYNOPSIS
+.B sep47idx health
+.RI [ options ]
+.SH DESCRIPTION
+check HTTP health of a running sep47idx instance
+.SH OPTIONS
+.nf
+Usage of health:
+  -timeout duration
+        HTTP probe timeout (default 5s)
+  -url string
+        health check URL to probe (default "http://127.0.0.1:8080/v1/health")
+.fi

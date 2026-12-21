@@ -1,0 +1,14 @@
+{
+  "description": "getLedgers answers the batch fetch with a JSON-RPC error. A JSON-RPC error is an answer, not an outage, so sync does not retry it: it exits 1 and writes no ledger.",
+  "faults": [
+    { "method": "getLedgers", "calls": "2", "rpc_error": { "code": -32603, "message": "scripted internal error" } }
+  ],
+  "sync_args": ["--start-ledger", "1"],
+  "expect": {
+    "exit": 1,
+    "error_code": "internal",
+    "error_contains": "rpc error -32603: scripted internal error",
+    "last_ledger": null,
+    "last_protocol": null
+  }
+}

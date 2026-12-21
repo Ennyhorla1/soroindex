@@ -1,0 +1,12 @@
+{
+  "description": "The network upgrades from protocol 22 to 23 at ledger 6, in metadata this build can decode. sync logs the change, records protocol 23, and finishes.",
+  "protocol": 22,
+  "upgrades": [{ "ledger": 6, "protocol": 23 }],
+  "sync_args": ["--start-ledger", "1"],
+  "expect": {
+    "exit": 0,
+    "last_ledger": 10,
+    "last_protocol": 23,
+    "log_contains": ["\"msg\":\"protocol change\"", "\"ledger\":6", "\"from_protocol\":22", "\"to_protocol\":23"]
+  }
+}

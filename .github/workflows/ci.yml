@@ -17,7 +17,7 @@ concurrency:
 
 env:
   # Exact build pin from go.mod's toolchain line (CLAUDE.md §3).
-  GO_VERSION: "1.27.4"
+  GO_VERSION: "1.27.5"
   GOLANGCI_LINT_VERSION: "v2.14.0"
   CHECK_JSONSCHEMA_VERSION: "0.38.2"
   # Stop setup-go from auto-switching toolchains: CI must use exactly GO_VERSION.
@@ -31,6 +31,20 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
+      - name: prohibit the non-testnet write override
+        shell: bash
+        run: |
+          set -euo pipefail
+          forbidden_flag='--allow-non-testnet-''write'
+          if git grep -n -F -- "$forbidden_flag" -- . ':!CLAUDE.md' ':!docs/threat-model.md'; then
+            echo "forbidden verifier write override found in tracked files" >&2
+            exit 1
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then
+              exit "$status"
+            fi
+          fi
       - name: go.mod and go.sum are tidy
         run: go mod tidy -diff
       - name: gofmt
@@ -58,6 +72,34 @@ jobs:
         run: CGO_ENABLED=1 go test -race -count=1 -coverprofile=coverage.out ./cmd/... ./internal/... ./pkg/...
       - name: verify per-package coverage thresholds
         run: go run ./scripts/check-coverage -profile coverage.out -thresholds scripts/coverage-thresholds.json
+
+  # Release binaries ship for darwin, and disk_other.go exists for platforms
+  # without statfs, so the unit tests also run on macOS and Windows. These
+  # jobs are deliberately not among the required checks above: their names
+  # ("test-macos", "test-windows") never match "test". Network tests stay
+  # behind the integration build tag, as on Linux.
+  test-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: go test
+        run: CGO_ENABLED=1 go test -race -count=1 ./...
+
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      # No -race: it needs cgo and a C toolchain the runner does not
+      # guarantee. The Linux and macOS jobs cover the race detector.
+      - name: go test
+        shell: bash
+        run: go test -count=1 ./...
 
   fuzz-smoke:
     runs-on: ubuntu-latest

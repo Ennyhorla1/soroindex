@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soroban-cii.github.io/soroindex/latest/schemas/health.schema.json",
+  "title": "Health",
+  "description": "soroindex API response: GET /v1/health. Generated alongside docs/openapi.yaml components.schemas.Health and checked against it, and against every golden snapshot and fuzzed response, by go test.",
+  "type": "object",
+  "required": [
+    "status",
+    "network",
+    "last_ledger",
+    "latest_ledger",
+    "lag",
+    "last_protocol"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "initializing"
+      ],
+      "description": "initializing until the first ledger is indexed"
+    },
+    "network": {
+      "type": "string"
+    },
+    "last_ledger": {
+      "type": "integer",
+      "description": "Last indexed ledger",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "latest_ledger": {
+      "type": "integer",
+      "description": "RPC tip",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "lag": {
+      "type": "integer",
+      "description": "latest_ledger minus last_ledger",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "last_protocol": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Protocol last_ledger closed under; null before the first sync batch records one"
+    }
+  }
+}

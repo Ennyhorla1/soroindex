@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soroban-cii.github.io/soroindex/latest/schemas/contract-page.schema.json",
+  "title": "ContractPage",
+  "description": "soroindex API response: GET /v1/contracts. Generated alongside docs/openapi.yaml components.schemas.ContractPage and checked against it, and against every golden snapshot and fuzzed response, by go test.",
+  "type": "object",
+  "required": [
+    "contracts",
+    "next_cursor",
+    "parser_version",
+    "tier"
+  ],
+  "properties": {
+    "contracts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ContractSummary"
+      }
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Opaque cursor for the next page; null on the last"
+    },
+    "parser_version": {
+      "type": "string"
+    },
+    "tier": {
+      "type": "string",
+      "enum": [
+        "declared",
+        "inferred",
+        "verified",
+        "protocol"
+      ]
+    },
+    "ruleset_versions": {
+      "type": "object",
+      "description": "Present when tier is inferred: SEP number (as a string key) to the ruleset version its inferred results use",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "ExecRef": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "CAP-85 executable reference; null unless kind is wasm_ref",
+      "required": [
+        "owner",
+        "tag"
+      ],
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Owner contract, a C... strkey",
+          "pattern": "^C[A-Z2-7]{55}$"
+        },
+        "tag": {
+          "type": "string",
+          "description": "Executable tag"
+        }
+      }
+    },
+    "ContractSummary": {
+      "type": "object",
+      "required": [
+        "contract_id",
+        "kind",
+        "wasm_hash",
+        "exec_ref",
+        "archived"
+      ],
+      "properties": {
+        "contract_id": {
+          "type": "string",
+          "description": "C... strkey",
+          "pattern": "^C[A-Z2-7]{55}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "wasm",
+            "wasm_ref",
+            "sac"
+          ]
+        },
+        "wasm_hash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "64 lowercase hex characters; null for a SAC or an unresolved wasm_ref",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "exec_ref": {
+          "$ref": "#/$defs/ExecRef"
+        },
+        "archived": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

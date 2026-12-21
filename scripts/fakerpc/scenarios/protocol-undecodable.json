@@ -1,0 +1,15 @@
+{
+  "description": "The network upgrades to protocol 99 at ledger 201 with ledger metadata the pinned SDK cannot decode. sync commits ledgers 1..200, then stops before writing the batch that holds ledger 201 and names the protocol to upgrade for.",
+  "latest_ledger": 250,
+  "protocol": 22,
+  "upgrades": [{ "ledger": 201, "protocol": 99 }],
+  "undecodable_from": 201,
+  "sync_args": ["--start-ledger", "1"],
+  "expect": {
+    "exit": 1,
+    "error_code": "bad_request",
+    "error_contains": "ledger metadata uses XDR this build cannot decode: ledger 201, protocol 99",
+    "last_ledger": 200,
+    "last_protocol": 22
+  }
+}

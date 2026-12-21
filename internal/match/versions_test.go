@@ -108,7 +108,7 @@ func TestLoadVersionsRejects(t *testing.T) {
 		{"a file name that is not sep-NNNN-vX.Y.Z.json", "history/sep41.json", good},
 		{"a ruleset_version that differs from the file name", "history/sep-0041-v0.2.0.json", good},
 		{"a version not older than the current file", "history/sep-0041-v0.5.2.json", []byte(`{"sep":41,"ruleset_version":"sep41-v0.5.2","source":"stellar-protocol sep-0041.md test","required":[{"fn":"name","inputs":[],"output":["String"]}],"optional":[]}`)},
-		{"a SEP without a current file", "history/sep-0050-v0.1.0.json", []byte(`{"sep":50,"ruleset_version":"sep50-v0.1.0","source":"stellar-protocol sep-0050.md test","required":[{"fn":"name","inputs":[],"output":["String"]}],"optional":[]}`)},
+		{"a SEP without a current file", "history/sep-9999-v0.1.0.json", []byte(`{"sep":9999,"ruleset_version":"sep9999-v0.1.0","source":"stellar-protocol sep-9999.md test","required":[{"fn":"name","inputs":[],"output":["String"]}],"optional":[]}`)},
 		{"two types at one input position", "history/sep-0041-v0.2.0.json", []byte(`{"sep":41,"ruleset_version":"sep41-v0.2.0","source":"stellar-protocol sep-0041.md test","required":[{"fn":"transfer","inputs":[["Address"],["MuxedAddress","Address"],["i128"]],"output":[]}],"optional":[]}`)},
 	}
 	for _, tt := range tests {

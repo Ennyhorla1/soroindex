@@ -1,0 +1,303 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soroban-cii.github.io/soroindex/latest/schemas/contract-history.schema.json",
+  "title": "HistoryDetail",
+  "description": "soroindex API response: GET /v1/contracts/{id}/history. Generated alongside docs/openapi.yaml components.schemas.HistoryDetail and checked against it, and against every golden snapshot and fuzzed response, by go test.",
+  "type": "object",
+  "required": [
+    "contract_id",
+    "network",
+    "history",
+    "parser_version",
+    "as_of_ledger",
+    "next_cursor"
+  ],
+  "properties": {
+    "contract_id": {
+      "type": "string",
+      "pattern": "^C[A-Z2-7]{55}$"
+    },
+    "network": {
+      "type": "string"
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/HistoryVersion"
+      }
+    },
+    "parser_version": {
+      "type": "string"
+    },
+    "as_of_ledger": {
+      "type": "integer",
+      "description": "Last indexed ledger",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "$defs": {
+    "ExecRef": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "CAP-85 executable reference; null unless kind is wasm_ref",
+      "required": [
+        "owner",
+        "tag"
+      ],
+      "properties": {
+        "owner": {
+          "type": "string",
+          "description": "Owner contract, a C... strkey",
+          "pattern": "^C[A-Z2-7]{55}$"
+        },
+        "tag": {
+          "type": "string",
+          "description": "Executable tag"
+        }
+      }
+    },
+    "Signature": {
+      "type": "object",
+      "required": [
+        "inputs",
+        "outputs"
+      ],
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "description": "Canonical input type names, in order",
+          "items": {
+            "type": "string"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "description": "Canonical output type names",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Mismatch": {
+      "type": "object",
+      "required": [
+        "fn",
+        "reason",
+        "expected",
+        "actual"
+      ],
+      "properties": {
+        "fn": {
+          "type": "string",
+          "description": "Function name"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "types",
+            "duplicate"
+          ],
+          "description": "types: present with other types; duplicate: present more than once"
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "Present and true only for an optional function"
+        },
+        "expected": {
+          "$ref": "#/$defs/Signature"
+        },
+        "actual": {
+          "$ref": "#/$defs/Signature"
+        }
+      }
+    },
+    "InferredDetail": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The inferred tier for this SEP; null when no rule file covers it",
+      "required": [
+        "status",
+        "ruleset_version",
+        "missing",
+        "mismatched",
+        "matched_version"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "match",
+            "partial",
+            "mismatch",
+            "no_spec"
+          ]
+        },
+        "ruleset_version": {
+          "type": "string"
+        },
+        "missing": {
+          "type": "array",
+          "description": "Required functions absent from the spec",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mismatched": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mismatch"
+          }
+        },
+        "matched_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Newest ruleset version of the SEP this interface matches in full; null when none does"
+        }
+      }
+    },
+    "VerificationDetail": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "null when no verification has run. A pass means the suite's checks passed; it is not a security audit.",
+      "required": [
+        "verdict",
+        "tool",
+        "tool_version",
+        "run_at",
+        "stale"
+      ],
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "fail",
+            "unverifiable"
+          ]
+        },
+        "tool": {
+          "type": "string"
+        },
+        "tool_version": {
+          "type": "string"
+        },
+        "run_at": {
+          "type": "string",
+          "description": "RFC 3339 UTC time"
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "True when the Wasm changed since the run"
+        }
+      }
+    },
+    "ClaimDetail": {
+      "type": "object",
+      "required": [
+        "sep",
+        "declared",
+        "inferred",
+        "verified",
+        "protocol",
+        "source",
+        "anomaly"
+      ],
+      "properties": {
+        "sep": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "declared": {
+          "type": "boolean"
+        },
+        "inferred": {
+          "$ref": "#/$defs/InferredDetail"
+        },
+        "verified": {
+          "$ref": "#/$defs/VerificationDetail"
+        },
+        "protocol": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        },
+        "anomaly": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "SEP-47 token anomaly code, or null"
+        }
+      }
+    },
+    "HistoryVersion": {
+      "type": "object",
+      "required": [
+        "wasm_hash",
+        "from_ledger",
+        "to_ledger",
+        "exec_ref",
+        "claims"
+      ],
+      "properties": {
+        "wasm_hash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "from_ledger": {
+          "type": "integer",
+          "description": "First ledger of this version",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "to_ledger": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Ledger this version ended at; null while it is current",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "exec_ref": {
+          "$ref": "#/$defs/ExecRef"
+        },
+        "created_tx_hash": {
+          "type": "string",
+          "description": "Transaction that created the contract, when recorded"
+        },
+        "created_source_account": {
+          "type": "string",
+          "description": "Source account of that transaction, when recorded"
+        },
+        "claims": {
+          "type": "array",
+          "description": "Claims at this version",
+          "items": {
+            "$ref": "#/$defs/ClaimDetail"
+          }
+        }
+      }
+    }
+  }
+}

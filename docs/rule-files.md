@@ -27,6 +27,21 @@ A rule file lists the functions a SEP requires, by type. The matcher compares a 
 
 - The first type at each position is the type the SEP text names. Later types are accepted for compatibility with earlier versions of the SEP.
 
+### Events
+
+A rule file can also list the events its SEP specifies, in an optional `events` array. `rules/sep-0050.json` (SEP-50 v0.2.0) has six; two of them:
+
+```json
+"events": [
+  {"name": "transfer", "topics": [["Address"],["Address"]], "data": [["u32","u64","u128","u256"]], "data_format": "single-value"},
+  {"name": "approve",  "topics": [["Address"],["u32","u64","u128","u256"]], "data": [["Address"],["u32"]], "data_format": "map"}
+]
+```
+
+- `name` is the event's prefix topic. `topics` lists the types of the topics after it, and `data` the types of the data values, in the order the SEP gives them; each position lists the accepted types, as `inputs` does.
+- `data_format` is optional: `single-value`, `vec` or `map`, the layout `contractspecv0` records for the event. Set it when the SEP fixes the layout (a `#[contractevent]` struct in the SEP text is a map unless it says otherwise). An event with the right types in another layout is mismatched with reason `data_format`, because a reader that looks values up by key finds nothing in a vec. Leave it out when the SEP does not say; then only the types are compared.
+- Quote each event from the SEP's Events section and say so in `source`. Event matching is reported apart from functions and does not change the function `status`.
+
 [`rules/schema.json`](https://github.com/Soroban-CII/soroindex/blob/main/rules/schema.json) validates every rule file; CI runs it (`make rules-check`).
 
 ## Historical versions and `matched_version`
@@ -61,6 +76,19 @@ decision to retain 0.5 are recorded in
 | `no_spec` | The Wasm has no spec section |
 
 On mainnet (7 October 2026), 34 live Wasm hashes score 8 of 10 for SEP-41. 30 of them lack exactly `burn` and `burn_from`; they are `partial`, not `match`, because SEP-41 v0.5.2 marks no function optional.
+
+## SEP-49: Upgradeable Contracts
+
+SEP-49 (Upgradeable Contracts) defines contract upgradeability and administration,
+not a contract interface specification. It describes how a contract can be upgraded,
+including admin key management, upgrade authority, and version tracking. Because it
+does not define contract functions (like `transfer`, `balance`, etc.) whose types
+the matcher can check, no `rules/sep-0049.json` rule file is needed or appropriate.
+
+The SEP-49 text reviewed was the version found on sep-49.org as of 7 October 2026;
+it addresses governance and upgrade mechanisms, not interface functions. The matcher
+therefore cannot (and should not) attempt to check SEP-49 by type, consistent with
+the project's design of only checking SEPs that define concrete interface functions.
 
 ## PR checklist for a new rule file
 

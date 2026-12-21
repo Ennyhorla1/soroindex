@@ -2,6 +2,10 @@
 
 The binary is `sep47idx`. Historical outputs below were captured on 7 October 2026. Command captures were refreshed from a Linux build on 9 October 2026 (Go 1.27.2). The `maintenance` captures come from a darwin/arm64 build on 20 November 2026 (Go 1.27.4). The `inspect` captures come from a darwin/arm64 build on 21 November 2026 (Go 1.27.4). The `doctor` and `export` captures come from a linux/amd64 build on 24 November 2026 (Go 1.27.3). The `diff` captures come from a linux/amd64 build on 25 November 2026 (Go 1.27.4). The help output was captured from a linux/amd64 build on 29 November 2026 (Go 1.27.4).
 
+Section-1 man pages for every command are generated from the same built-in
+flag definitions with `make man`. Release archives include them under
+`man/man1/`.
+
 Every flag also has an environment variable: `SEP47IDX_` plus the flag name in capitals, dashes as underscores (`--rpc-url` is `SEP47IDX_RPC_URL`). A flag on the command line overrides the variable. Exit codes: `0` ok, `1` error, `2` not found.
 
 ```text
@@ -718,6 +722,11 @@ the last `sync` ran with, read from `sync_state`, with the same values under a
 `Limits: not recorded` rather than the binary's current defaults, because
 nothing in that database says what its data was parsed with. The HTTP
 `GET /v1/stats` body is a fixed surface and does not carry them.
+
+The CLI also reports `queued_wasm_fetches` and `oldest_queued_wasm_ledger` in
+JSON, and prints both in text output. The lowest ledger is `null` when the queue
+is empty or any queued entry has no recorded ledger; seeded fetch failures
+also have no originating ledger. `/v1/stats` returns the same fields.
 
 ```text
 $ /workspace/scratch/stage-g/sep47idx stats --db /workspace/scratch/stage-g/testnet.db

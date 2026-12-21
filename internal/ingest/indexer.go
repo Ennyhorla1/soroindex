@@ -86,7 +86,7 @@ func (ix *Indexer) EnsureWasm(ctx context.Context, tx *store.Tx, hashes []string
 	if err != nil {
 		// Queue each failed hash for retry instead of failing the batch.
 		// The batch succeeds; queued hashes are retried later.
-		return written, ix.queueFetch(ctx, tx, fetch, err)
+		return written, ix.queueFetch(ctx, tx, fetch, seenLedger, err)
 	}
 	for _, h := range fetch {
 		c := code[h]
@@ -108,9 +108,9 @@ func (ix *Indexer) EnsureWasm(ctx context.Context, tx *store.Tx, hashes []string
 // queueFetch records hashes whose fetch failed after the RPC client's own
 // retries, so RetryWasmFetches tries them again later. The fetch error is
 // generic (a timeout, a connection error), so every hash gets the same one.
-func (ix *Indexer) queueFetch(ctx context.Context, tx *store.Tx, hashes []string, ferr error) error {
+func (ix *Indexer) queueFetch(ctx context.Context, tx *store.Tx, hashes []string, firstFailedLedger uint32, ferr error) error {
 	for _, h := range hashes {
-		if err := tx.QueueWasmFetch(ctx, h, ferr.Error(), ix.Now().Add(30*time.Second).UTC().Format(time.RFC3339)); err != nil {
+		if err := tx.QueueWasmFetch(ctx, h, firstFailedLedger, ferr.Error(), ix.Now().Add(30*time.Second).UTC().Format(time.RFC3339)); err != nil {
 			return err
 		}
 	}

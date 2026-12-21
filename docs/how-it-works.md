@@ -15,13 +15,14 @@ Tokens that do not follow SEP-47's format are kept, not dropped: `041` and `SEP-
 
 Two other tools read SEP-47 data: `stellar contract info meta` and `stellar contract info interface` in stellar-cli, and `ContractMeta.supported_seps()` in the Python stellar-sdk. stellar-cli prints meta entries and the interface but does not parse SEP numbers. `scripts/record-conformance.sh` runs stellar-cli 30.0.1 and stellar-sdk 17.0.1 (Python 3.13.18) on all 15 golden fixtures and all 24 meta vectors, and commits their output under `testdata/conformance/`. `TestConformanceWithStellarCLIAndPythonSDK` then compares `pkg/sepmeta` with those recordings. Plain `go test` needs neither tool.
 
-All three agree on the meta entries of every input and on the function signatures of every fixture. On the 15 fixtures the SEP lists match Python's exactly. The differences below are intentional. The test fails if an unlisted difference appears, or if a listed one no longer occurs. Recorded on 25 November 2026. stellar-cli 28.0.0, the version that builds the fixtures, gave byte-identical recordings.
+All three agree on the meta entries of every input and on the function signatures of every fixture. On the 15 fixtures the SEP lists match Python's exactly. Each tool's whole-contract answer is the composition of its answers for each comma-separated part, so every whole-contract difference traces back to a part-level difference below. The differences below are intentional. The test fails if an unlisted difference appears, or if a listed one no longer occurs. Recorded on 25 November 2026. stellar-cli 28.0.0, the version that builds the fixtures, gave byte-identical recordings.
 
 | ID | Example | Other tool | sepmeta | Why sepmeta differs |
 | --- | --- | --- | --- | --- |
 | `leading-zero` | `041` | Python returns 41, in strict mode too | Lenient: 41 with `leading_zero`. Strict: dropped | SEP-47 numbers have no leading zeros. Strict mode follows the text, and lenient mode records the deviation. |
 | `prefixed-token` | `SEP-41`, `sep41`, `SEP-041` | Python skips the token (strict mode raises) | Lenient: 41 with `prefixed_token`. Strict: dropped | The author's intent is clear. The declared tier is informative and shows the anomaly next to the SEP (CLAUDE.md §5.2). |
 | `unicode-digits` | `٤١` (Arabic-Indic digits) | Python returns 41, because `str.isdecimal()` accepts any Unicode decimal digit | Dropped as `non_numeric` | SEP-47 numbers are ASCII decimal. Reading other scripts' digits would credit a contract with a SEP it never wrote in the specified form, so sepmeta claims less. |
+| `unicode-space` | `41` with a no-break space (U+00A0) before or after it, or an em space (U+2003) before it | Python returns 41, because `str.strip()` removes any Unicode whitespace | Dropped as `non_numeric` | SEP-47 says nothing about whitespace. sepmeta trims only ASCII whitespace (space, tab, CR, LF, VT, FF), as CLAUDE.md §5.2 specifies. A no-break space usually comes from copying text out of a web page or a document, so the value is not the plain list SEP-47 shows, and the index claims less. The anomaly keeps the token visible. |
 | `oversized-digits` | `1234567` | Python returns 1234567 | Dropped as `oversized` | No SEP number has more than 6 digits. The cap keeps hostile meta from creating arbitrary SEP numbers. |
 | `oversized-value` | a 5,000-byte value `41,41,…` | Python splits it and returns 41 | One `oversized` token, no SEP | A value over 4 KiB is not split at all, so a hostile contract cannot make the parser do unbounded work. |
 | `strict-raises` | `41,,46`, `abc`, `SEP-41` | Python's strict mode raises `ValueError` for the whole contract | Strict: drops the bad token and keeps 41 and 46, with an anomaly | An index must record every contract. One bad token must not hide the valid ones, and the anomaly keeps it visible. |
@@ -66,9 +67,16 @@ Stellar archives entries whose TTL passes. On 7 October 2026, 3,083 of 5,261 mai
 
 ## Incremental sync
 
-The sync loop reads `getLedgers` in batches of up to 200 ledgers. It applies instance, code, reference and archival changes in network order. Every batch and its `last_ledger` commit in one transaction, so a failed batch can be resumed. Reference updates upgrade the contracts that currently reference that owner and tag. Unresolved or archived references have no current claims.
+The sync loop reads `getLedgers` in batches of up to 200 ledgers. It applies instance, code, reference and archival changes in network order. Every batch and its `last_ledger` commit in one transaction, so a failed batch can be resumed. That holds when the process is killed outright, too: `TestSyncSurvivesSIGKILL` (build tag `killresume`, run nightly) kills `sync` at random moments against `scripts/fakerpc`, restarts it, and compares the finished database with an uninterrupted run, table by table. On 20 December 2026 a run on Windows, where the kill is `TerminateProcess`, landed 50 kills across 28 rounds, and every database was equal. Reference updates upgrade the contracts that currently reference that owner and tag. Unresolved or archived references have no current claims.
 
 Each committed batch also records, in the same transaction, the protocol version of its last ledger (`last_protocol`) and that ledger's hash (`ledger_checkpoint`). `stats` and `/v1/health` report `last_protocol`, and sync logs a `protocol change` record when it changes.
+
+Wasm fetches that fail after RPC retries stay in a retry queue. `stats` and
+`/v1/stats` report the queue size and the lowest first-failure ledger. The
+ledger is `null` for an empty queue and whenever any queued entry has no
+recorded originating ledger, such as an entry from before migration 0009 or
+from a seed without a ledger. This avoids inferring the queue's oldest item
+from wall-clock timestamps.
 
 A seeded index resumes with `sync`; `--follow` polls after catching up. An index without a seed needs `--start-ledger`. If its next ledger is older than the RPC retention window, the loop returns an error before applying a batch. It rechecks the latest ledger before reporting `caught_up`.
 

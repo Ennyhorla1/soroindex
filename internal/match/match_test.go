@@ -2,6 +2,7 @@ package match
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"reflect"
@@ -597,6 +598,8 @@ func TestParseRuleFileRejects(t *testing.T) {
 		{"bad udt name", strings.Replace(good, `"optional":[]`, `"optional":[],"types":{"bad name!":{"kind":"struct","fields":[["u32"]]}}`, 1)},
 		{"unknown udt kind", strings.Replace(good, `"optional":[]`, `"optional":[],"types":{"Foo":{"kind":"unknown"}}`, 1)},
 		{"udt field accepts nothing", strings.Replace(good, `"optional":[]`, `"optional":[],"types":{"Foo":{"kind":"struct","fields":[[]]}}`, 1)},
+		{"unknown event data_format", strings.Replace(good, `"optional":[]`, `"optional":[],"events":[{"name":"e","topics":[],"data":[["u32"]],"data_format":"tuple"}]`, 1)},
+		{"single-value event with two data", strings.Replace(good, `"optional":[]`, `"optional":[],"events":[{"name":"e","topics":[],"data":[["u32"],["u32"]],"data_format":"single-value"}]`, 1)},
 		{"udt field invalid type", strings.Replace(good, `"optional":[]`, `"optional":[],"types":{"Foo":{"kind":"struct","fields":[["invalid type!"]]}}`, 1)},
 		{"udt case invalid type", strings.Replace(good, `"optional":[]`, `"optional":[],"types":{"Foo":{"kind":"union","cases":[["invalid type!"]]}}`, 1)},
 		{"bad event name", strings.Replace(good, `"optional":[]`, `"optional":[],"events":[{"name":"bad event!","topics":[],"data":[]}]`, 1)},
@@ -713,7 +716,7 @@ func TestMatchSEP50Rules(t *testing.T) {
 	})
 	t.Run("ruleset version and SEP carried", func(t *testing.T) {
 		got := Match(fullNFT(), r)
-		if got.RulesetVersion != "sep50-v0.1.0" || got.SEP != 50 {
+		if got.RulesetVersion != "sep50-v0.2.0" || got.SEP != 50 {
 			t.Errorf("result carries %d/%s", got.SEP, got.RulesetVersion)
 		}
 	})
@@ -758,7 +761,7 @@ func TestMatchSEP56Rules(t *testing.T) {
 	})
 	t.Run("ruleset version and SEP carried", func(t *testing.T) {
 		got := Match(fullVault(), r)
-		if got.RulesetVersion != "sep56-v0.1.2" || got.SEP != 56 {
+		if got.RulesetVersion != "sep56-v0.1.2-r1" || got.SEP != 56 {
 			t.Errorf("result carries %d/%s", got.SEP, got.RulesetVersion)
 		}
 	})
@@ -919,4 +922,76 @@ func TestSEP40Match(t *testing.T) {
 			t.Fatalf("status %s ok %d, want mismatch 0", got.Status, got.OKCount)
 		}
 	})
+}
+
+// TestMatchEventsSEP50And56 is #320's match and mismatch for each rule file
+// that gained events: SEP-50 0.2.0 and SEP-56 0.1.2.
+func TestMatchEventsSEP50And56(t *testing.T) {
+	m := Matcher{}
+	type mm struct{ name, reason string }
+	tests := []struct {
+		fixture    string
+		sep        int
+		status     Status
+		ok         int
+		missing    []string
+		mismatched []mm
+	}{
+		// Every 0.2.0 event, in 0.2.0's layouts.
+		{"nft_sep50_v2.wasm", 50, StatusMatch, 6, []string{}, []mm{}},
+		// The 0.1.0 reading: approve and approve_for_all have the right types
+		// but vec data where 0.2.0 has a map, and the two metadata events
+		// did not exist yet.
+		{"nft_sep50.wasm", 50, StatusMismatch, 2, []string{"batch_metadata", "metadata"},
+			[]mm{{"approve", "data_format"}, {"approve_for_all", "data_format"}}},
+		{"vault_sep56.wasm", 56, StatusMatch, 2, []string{}, []mm{}},
+		// deposit lacks the from topic; withdraw has the types in a vec.
+		{"vault_sep56_bad_events.wasm", 56, StatusMismatch, 0, []string{},
+			[]mm{{"deposit", "types"}, {"withdraw", "data_format"}}},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%s against SEP-%d is %s", tt.fixture, tt.sep, tt.status), func(t *testing.T) {
+			events, ok := fixtureEvents(t, tt.fixture)
+			if !ok {
+				t.Fatal("no spec")
+			}
+			res := m.MatchEvents(events, loadRule(t, tt.sep))
+			if res == nil {
+				t.Fatal("no event result")
+			}
+			var got []mm
+			for _, x := range res.Mismatched {
+				got = append(got, mm{x.Name, x.Reason})
+			}
+			if got == nil {
+				got = []mm{}
+			}
+			if res.Status != tt.status || res.OKCount != tt.ok ||
+				!reflect.DeepEqual(res.Missing, tt.missing) || !reflect.DeepEqual(got, tt.mismatched) {
+				t.Fatalf("status %s ok %d/%d missing %v mismatched %v; want %s %d missing %v mismatched %v",
+					res.Status, res.OKCount, res.RequiredCount, res.Missing, got, tt.status, tt.ok, tt.missing, tt.mismatched)
+			}
+		})
+	}
+}
+
+func TestEventDataFormatOnlyCheckedWhenSet(t *testing.T) {
+	sig := sepmeta.EventSig{Name: "e", Topics: []string{"Address"}, Data: []string{"i128"}, Format: "vec"}
+	tests := []struct {
+		name   string
+		rule   EventRule
+		reason string
+	}{
+		{"no data_format: types alone decide", EventRule{Name: "e", Topics: [][]string{{"Address"}}, Data: [][]string{{"i128"}}}, ""},
+		{"same data_format", EventRule{Name: "e", Topics: [][]string{{"Address"}}, Data: [][]string{{"i128"}}, DataFormat: "vec"}, ""},
+		{"other data_format", EventRule{Name: "e", Topics: [][]string{{"Address"}}, Data: [][]string{{"i128"}}, DataFormat: "map"}, "data_format"},
+		{"wrong types win over format", EventRule{Name: "e", Topics: [][]string{{"Address"}}, Data: [][]string{{"u32"}}, DataFormat: "map"}, "types"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := eventMisfit(tt.rule, sig); got != tt.reason {
+				t.Fatalf("eventMisfit = %q, want %q", got, tt.reason)
+			}
+		})
+	}
 }

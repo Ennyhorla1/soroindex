@@ -1,0 +1,230 @@
+{
+  "input": {
+    "kind": "fixture",
+    "name": "nft_sep50_v2",
+    "wasm_sha256": "f470eeb1fb3c9d241ab01279a5fe03a45d67408d2ca744664a25a205f1d20413"
+  },
+  "py_stellar_sdk": {
+    "items": [
+      [
+        "sep",
+        "50"
+      ],
+      [
+        "rsver",
+        "1.98.1"
+      ],
+      [
+        "rssdkver",
+        "28.0.0#48d506712f964094d14176e2f0b02afcd1054567"
+      ],
+      [
+        "rssdk_spec_shaking",
+        "2"
+      ],
+      [
+        "cliver",
+        "28.0.0#300aaf69ab100536678bdb641428b06f06b318ea"
+      ]
+    ],
+    "ok": true,
+    "parts": [
+      [
+        {
+          "lenient": {
+            "ok": true,
+            "seps": [
+              50
+            ]
+          },
+          "part": "50",
+          "strict": {
+            "ok": true,
+            "seps": [
+              50
+            ]
+          }
+        }
+      ]
+    ],
+    "supported_seps": {
+      "ok": true,
+      "seps": [
+        50
+      ]
+    },
+    "supported_seps_strict": {
+      "ok": true,
+      "seps": [
+        50
+      ]
+    }
+  },
+  "stellar_cli": {
+    "interface": {
+      "functions": [
+        {
+          "inputs": [
+            "address"
+          ],
+          "name": "mint",
+          "outputs": [
+            "u32"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "name",
+          "outputs": [
+            "string"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "symbol",
+          "outputs": [
+            "string"
+          ]
+        },
+        {
+          "inputs": [
+            "address",
+            "address",
+            "u32",
+            "u32"
+          ],
+          "name": "approve",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "address"
+          ],
+          "name": "balance",
+          "outputs": [
+            "u32"
+          ]
+        },
+        {
+          "inputs": [
+            "u32"
+          ],
+          "name": "owner_of",
+          "outputs": [
+            "address"
+          ]
+        },
+        {
+          "inputs": [
+            "address",
+            "address",
+            "u32"
+          ],
+          "name": "transfer",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "u32"
+          ],
+          "name": "token_uri",
+          "outputs": [
+            "string"
+          ]
+        },
+        {
+          "inputs": [
+            "u32"
+          ],
+          "name": "get_approved",
+          "outputs": [
+            {
+              "option": {
+                "value_type": "address"
+              }
+            }
+          ]
+        },
+        {
+          "inputs": [
+            "string"
+          ],
+          "name": "set_base_uri",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "address",
+            "string",
+            "string",
+            "string"
+          ],
+          "name": "__constructor",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "address",
+            "address",
+            "address",
+            "u32"
+          ],
+          "name": "transfer_from",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "address",
+            "address",
+            "u32"
+          ],
+          "name": "approve_for_all",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "u32"
+          ],
+          "name": "refresh_metadata",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "address",
+            "address"
+          ],
+          "name": "is_approved_for_all",
+          "outputs": [
+            "bool"
+          ]
+        }
+      ],
+      "ok": true
+    },
+    "meta": {
+      "entries": [
+        [
+          "sep",
+          "50"
+        ],
+        [
+          "rsver",
+          "1.98.1"
+        ],
+        [
+          "rssdkver",
+          "28.0.0#48d506712f964094d14176e2f0b02afcd1054567"
+        ],
+        [
+          "rssdk_spec_shaking",
+          "2"
+        ],
+        [
+          "cliver",
+          "28.0.0#300aaf69ab100536678bdb641428b06f06b318ea"
+        ]
+      ],
+      "ok": true
+    }
+  }
+}

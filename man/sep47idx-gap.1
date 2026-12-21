@@ -1,0 +1,42 @@
+.TH "SEP47IDX-gap" "1"
+.SH NAME
+sep47idx-gap \- list contracts that match a SEP's interface but declare nothing (inferred)
+.SH SYNOPSIS
+.B sep47idx gap
+.RI [ options ]
+.SH DESCRIPTION
+list contracts that match a SEP's interface but declare nothing (inferred)
+.SH OPTIONS
+.nf
+Usage of gap:
+  -config string
+        path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
+  -csv
+        print CSV: a header row, then one row per contract with the inferred label and ruleset version
+  -cursor string
+        opaque continuation cursor
+  -db string
+        SQLite database path (env SEP47IDX_DB; default ./data/<network>.db)
+  -json
+        print JSON (env SEP47IDX_JSON)
+  -limit int
+        page size, 1..500 (with --outreach: maximum Wasm hashes) (default 50)
+  -markdown
+        print a Markdown table with the inferred label and ruleset version
+  -network string
+        network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK) (default "testnet")
+  -outreach
+        group the gap by Wasm hash with a contractmeta! line and pull-request body
+  -rpc-concurrency int
+        RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY) (default 4)
+  -rpc-header-name string
+        HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME)
+  -rpc-header-value string
+        value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
+  -rpc-timeout duration
+        timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
+  -rpc-url string
+        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -sep int
+        SEP number (default 41)
+.fi

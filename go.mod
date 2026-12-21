@@ -6,7 +6,7 @@ module github.com/Soroban-CII/soroindex
 // The toolchain line is the exact compiler used for builds and CI.
 go 1.26.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/stellar/go-stellar-sdk v0.8.0
