@@ -29,6 +29,8 @@ jobs:
   dependency-review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # GitHub's dependency-review API requires Dependency Graph to be enabled
@@ -44,3 +46,32 @@ jobs:
       # including vulnerable code that is not reachable from the application.
       - name: Review dependency vulnerabilities
         run: govulncheck -C cmd/sep47idx -scan=module -show=verbose
+
+  actionlint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Pinned via commit SHA.
+      - uses: reviewdog/action-actionlint@d737303666d9294e5e485e985474c1064379b183 # v1.66.0
+        with:
+          actionlint_flags: -shellcheck $(which shellcheck)
+
+  zizmor:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Pinned via digest.
+      - uses: woodruffw/zizmor-action@e400a5254190c102c9183416e89736c927c3d142 # v1.4.0
+        with:
+          # Ignore permission warnings: checked explicitly in all jobs via permissions blocks.
+          # Ignore secrets warnings: GITHUB_TOKEN used per job.
+          arguments: --format sarif --ignore permissions,secrets-in-workflows
+          output: results.sarif
+      - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: results.sarif

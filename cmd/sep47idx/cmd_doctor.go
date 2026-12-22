@@ -148,11 +148,11 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 	} else if client, err := rpc.New(rpc.Config{URL: cfg.RPCURL, Timeout: cfg.RPCTimeout, Concurrency: cfg.Concurrency}); err != nil {
 		report.add(doctorCheck{Name: "rpc", Status: doctorFail, Detail: err.Error(), Fix: "check --rpc-url"})
 	} else if network, err := client.GetNetwork(ctx); err != nil {
-		report.add(doctorCheck{Name: "rpc", Status: doctorFail, Detail: cfg.RPCURL + ": " + err.Error(),
+		report.add(doctorCheck{Name: "rpc", Status: doctorFail, Detail: cfg.RedactedRPCURL() + ": " + err.Error(),
 			Fix: "check the URL, DNS and firewall; the RPC must be reachable from here"})
 	} else if network.Passphrase != cfg.Network.Passphrase {
 		report.add(doctorCheck{Name: "rpc", Status: doctorFail,
-			Detail: fmt.Sprintf("%s serves %q, not %s", cfg.RPCURL, network.Passphrase, cfg.Network.Name),
+			Detail: fmt.Sprintf("%s serves %q, not %s", cfg.RedactedRPCURL(), network.Passphrase, cfg.Network.Name),
 			Fix:    "point --rpc-url at an RPC for " + cfg.Network.Name})
 	} else if tip, err := client.GetLatestLedger(ctx); err != nil {
 		report.add(doctorCheck{Name: "rpc", Status: doctorFail, Detail: err.Error(),
@@ -160,7 +160,7 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 	} else {
 		latest = &tip.Sequence
 		report.add(doctorCheck{Name: "rpc", Status: doctorPass,
-			Detail: fmt.Sprintf("%s serves %s at ledger %d", cfg.RPCURL, cfg.Network.Name, tip.Sequence)})
+			Detail: fmt.Sprintf("%s serves %s at ledger %d", cfg.RedactedRPCURL(), cfg.Network.Name, tip.Sequence)})
 	}
 
 	switch {

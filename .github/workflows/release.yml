@@ -79,6 +79,8 @@ jobs:
   # Two independent builds of the same tag, each on a fresh runner.
   build:
     needs: preflight
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -113,6 +115,8 @@ jobs:
 
   reproducible:
     needs: build
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

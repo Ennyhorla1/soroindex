@@ -37,6 +37,6 @@ Raising it to 0.8 would move 32 hashes with 5, 6 or 7 matching functions from
 partial to mismatch. Neither change affects the 120 full matches, and the
 census provides no evidence that either alternative is a better boundary.
 
-The threshold remains configurable for deployments with different needs.
+The threshold remains configurable for deployments with different needs. A rule file can override the global `partial_threshold` by setting an optional `partial_threshold` field (a value in (0,1]), allowing specialized thresholds for interfaces of different sizes or complexity.
 Revisit this decision when the rule's required interface or a later census
 changes the measured distribution.

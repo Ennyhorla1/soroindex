@@ -28,6 +28,7 @@ type RuleFile struct {
 	Optional       []FnRule           `json:"optional"`
 	Types          map[string]UDTRule `json:"types,omitempty"`
 	Events         []EventRule        `json:"events,omitempty"`
+	PartialThreshold *float64           `json:"partial_threshold,omitempty"`
 	Requires       []int              `json:"requires,omitempty"`
 }
 
