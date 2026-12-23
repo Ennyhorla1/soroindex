@@ -43,6 +43,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	seed := flags.String("seed", "", "CSV of contract_id[,wasm_hash] to seed from (e.g. the Hubble Q2 export)")
 	allowInvocation := flags.Bool("allow-invocation", false, "run claim sources that simulate contract calls (none ship by default)")
 	recompute := flags.Bool("recompute", false, "re-run the matcher for Wasm whose stored ruleset_version differs from the loaded rules (no network)")
+	refetchFunctions := flags.Bool("refetch-functions", false, "re-fetch wasm with a spec but no stored functions_json (analyzed before migration 0002)")
 	threshold := flags.Float64("partial-threshold", match.DefaultPartialThreshold, "match.partial_threshold")
 	start := flags.Uint64("start-ledger", 0, "first ledger to index on an unseeded database")
 	stop := flags.Uint64("stop-ledger", 0, "stop after committing this ledger; 0 means no limit (must be >= start-ledger when both are set)")
@@ -146,7 +147,11 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if *recompute {
-		rs, err := ix.Recompute(ctx)
+		var refetch bool
+		if *refetchFunctions {
+			refetch = true
+		}
+		rs, err := ix.Recompute(ctx, refetch)
 		if err != nil {
 			return fail(stderr, jsonMode, "sync", fmt.Errorf("recompute: %w", err))
 		}

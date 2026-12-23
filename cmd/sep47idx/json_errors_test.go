@@ -67,6 +67,7 @@ func failuresPastFlags(t *testing.T) map[string][][]string {
 	missingWasm := filepath.Join(t.TempDir(), "missing.wasm")
 	return map[string][][]string{
 		"backup":      {{"--json"}},
+		"bootstrap":   {{"--json"}},
 		"check":       {{"--sample", "0", "--json"}},
 		"completion":  {{"--json"}, {"powershell", "--json"}},
 		"contract":    {{"not-a-contract", "--json"}},
