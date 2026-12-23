@@ -489,6 +489,18 @@ Phase 0 report committed with the server's build: `report/<network>-trend.json`,
 `report/<network>-summary.json` as a single point when no run has written the trend file yet.
 `source` names the file. It does not read the index. The response has no `ETag`,
 because a new build can change it at the same index position. Takes only `network`.
+
+| Parameter | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `network` | query | string: `mainnet`, `testnet` | no | `mainnet` or `testnet`. Required, exactly once, when the server was started with more than one database; a single-network server also accepts its own name. |
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Adoption history; `series` is empty and `source` null when the report holds no run for the network | `StatsHistory` |
+| 400 | Invalid parameter or cursor | `Error` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+
 ### `GET /v1/rules`
 
 The rule files this server loaded and matches against.
@@ -505,7 +517,6 @@ when the server starts. Takes only `network`.
 
 | Status | Meaning | Body |
 | --- | --- | --- |
-| 200 | Adoption history; `series` is empty and `source` null when the report holds no run for the network | `StatsHistory` |
 | 200 | Loaded rule files | `Rules` |
 | 400 | Invalid parameter or cursor | `Error` |
 | 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
@@ -935,13 +946,6 @@ n of the measured population declare a SEP; pct is 100 n / of
 #### `TrendSEP`
 
 One SEP's counts at one run
-#### `Rules`
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `rules` | array of `RulesetInfo` | yes |  |
-
-#### `RulesetInfo`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -957,6 +961,18 @@ Wasm hashes and contracts
 | --- | --- | --- | --- |
 | `hashes` | integer | yes |  |
 | `contracts` | integer | yes |  |
+
+#### `Rules`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rules` | array of `RulesetInfo` | yes |  |
+
+#### `RulesetInfo`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `sep` | integer | yes |  |
 | `ruleset_version` | string | yes | The version inferred results report for this SEP |
 | `source` | string | yes | Where the rules came from, as the rule file states it |
 | `sha256` | string | yes | Lowercase hex SHA-256 of the rule file as loaded |
@@ -1465,6 +1481,7 @@ GET /v1/contracts?implements=41&tier=inferred
   "ruleset_versions": {
     "40": "sep40-v0.1.0",
     "41": "sep41-v0.5.2",
+    "44": "sep44-v0.2.1",
     "50": "sep50-v0.2.0",
     "56": "sep56-v0.1.2-r1"
   }
@@ -1586,6 +1603,24 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACHTU
       },
       "protocol": false,
       "source": "sep47-meta",
+      "anomaly": null
+    },
+    {
+      "sep": 44,
+      "declared": false,
+      "inferred": {
+        "status": "mismatch",
+        "ruleset_version": "sep44-v0.2.1",
+        "missing": [
+          "sep-41",
+          "transfer_memo"
+        ],
+        "mismatched": [],
+        "matched_version": null
+      },
+      "verified": null,
+      "protocol": false,
+      "source": "interface-match",
       "anomaly": null
     },
     {
@@ -1816,6 +1851,24 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPWAU
       "verified": null,
       "protocol": false,
       "source": "sep47-meta",
+      "anomaly": null
+    },
+    {
+      "sep": 44,
+      "declared": false,
+      "inferred": {
+        "status": "mismatch",
+        "ruleset_version": "sep44-v0.2.1",
+        "missing": [
+          "sep-41",
+          "transfer_memo"
+        ],
+        "mismatched": [],
+        "matched_version": null
+      },
+      "verified": null,
+      "protocol": false,
+      "source": "interface-match",
       "anomaly": null
     },
     {
@@ -2057,6 +2110,24 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "anomaly": null
         },
         {
+          "sep": 44,
+          "declared": false,
+          "inferred": {
+            "status": "mismatch",
+            "ruleset_version": "sep44-v0.2.1",
+            "missing": [
+              "sep-41",
+              "transfer_memo"
+            ],
+            "mismatched": [],
+            "matched_version": null
+          },
+          "verified": null,
+          "protocol": false,
+          "source": "interface-match",
+          "anomaly": null
+        },
+        {
           "sep": 50,
           "declared": false,
           "inferred": {
@@ -2263,6 +2334,24 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "verified": null,
           "protocol": false,
           "source": "sep47-meta",
+          "anomaly": null
+        },
+        {
+          "sep": 44,
+          "declared": false,
+          "inferred": {
+            "status": "mismatch",
+            "ruleset_version": "sep44-v0.2.1",
+            "missing": [
+              "sep-41",
+              "transfer_memo"
+            ],
+            "mismatched": [],
+            "matched_version": null
+          },
+          "verified": null,
+          "protocol": false,
+          "source": "interface-match",
           "anomaly": null
         },
         {
@@ -2535,6 +2624,29 @@ GET /v1/wasm/2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880
       "matched_variants": {
         "transfer.inputs[1]": "MuxedAddress"
       },
+      "extra": [
+        "mint",
+        "upgrade",
+        "__constructor"
+      ],
+      "coverage": {
+        "required_ok": 8,
+        "optional_ok": 0,
+        "extra": 3
+      },
+      "matched_version": null
+    },
+    {
+      "sep": 44,
+      "ruleset_version": "sep44-v0.2.1",
+      "status": "mismatch",
+      "ok_count": 0,
+      "missing": [
+        "sep-41",
+        "transfer_memo"
+      ],
+      "mismatched": [],
+      "matched_variants": {},
       "extra": [
         "mint",
         "upgrade",
@@ -2836,6 +2948,15 @@ GET /v1/rules
         "sep41-v0.3.0",
         "sep41-v0.1.0"
       ]
+    },
+    {
+      "sep": 44,
+      "ruleset_version": "sep44-v0.2.1",
+      "source": "stellar/stellar-protocol ecosystem/sep-0044.md, Version 0.2.1, Updated 2024-09-09, Status Draft; file last changed in commit d4d17e6c73 (2025-06-17), master at 347763fe47; diffed against live text on 2026-12-23. The transfer event (fourth topic undefined) is not matched: no type can be required of it",
+      "sha256": "1f3314a75cc368191de93a4f615579b39bfcf9738be55f58c06b8727748cdeb5",
+      "required_functions": 1,
+      "optional_functions": 0,
+      "history_versions": []
     },
     {
       "sep": 50,

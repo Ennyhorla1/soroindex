@@ -86,7 +86,7 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return readExit("inspect", err, stderr, jsonMode)
 	}
-	ix := &ingest.Indexer{Rules: ruleFiles, Matcher: match.Matcher{PartialThreshold: *threshold}, Limits: lim,
+	ix := &ingest.Indexer{Rules: ruleFiles, Matcher: match.Matcher{PartialThreshold: *threshold}.WithRules(ruleFiles), Limits: lim,
 		Claims: claims.Default(lim), Log: slog.New(slog.NewJSONHandler(stderr, nil)), Now: time.Now, Versions: versions.Highest}
 	inspectFile := func(path string) (ingest.Evidence, error) {
 		code, err := readWasmFile(path, lim.MaxWasmBytes)

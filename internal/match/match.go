@@ -123,6 +123,18 @@ func NoSpec(r RuleFile) Result {
 	}
 }
 
+// WithRules returns m with every loaded rule file available to `requires`.
+// Without it a rule file that requires another SEP can never match, because
+// the required file counts as not loaded. The command that builds a Matcher
+// from the embedded files must call it.
+func (m Matcher) WithRules(files []RuleFile) Matcher {
+	m.Rulesets = make(map[int]RuleFile, len(files))
+	for _, f := range files {
+		m.Rulesets[f.SEP] = f
+	}
+	return m
+}
+
 // Match compares types and their order, never parameter names: a spec
 // records names, but a SEP's interface is defined by types.
 //

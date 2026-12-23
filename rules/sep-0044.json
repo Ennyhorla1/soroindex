@@ -1,0 +1,10 @@
+{
+  "sep": 44,
+  "ruleset_version": "sep44-v0.2.1",
+  "source": "stellar/stellar-protocol ecosystem/sep-0044.md, Version 0.2.1, Updated 2024-09-09, Status Draft; file last changed in commit d4d17e6c73 (2025-06-17), master at 347763fe47; diffed against live text on 2026-12-23. The transfer event (fourth topic undefined) is not matched: no type can be required of it",
+  "requires": [41],
+  "required": [
+    {"fn": "transfer_memo", "inputs": [["Address"],["Address"],["i128"],["u64"]], "output": []}
+  ],
+  "optional": []
+}

@@ -141,7 +141,15 @@ func (v Versions) MatchCoverage(sep int, fns []sepmeta.FnSig) (Coverage, []strin
 		return Coverage{}, nil, false
 	}
 	r := rules[0]
-	res := (Matcher{}).Match(fns, r)
+	// A rule file that requires another SEP needs that SEP's newest file,
+	// or its coverage would differ from what sync stored.
+	current := make([]RuleFile, 0, len(v.bySEP))
+	for _, list := range v.bySEP {
+		if len(list) > 0 {
+			current = append(current, list[0])
+		}
+	}
+	res := (Matcher{}).WithRules(current).Match(fns, r)
 	return res.Coverage, res.Extra, true
 }
 

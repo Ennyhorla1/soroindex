@@ -114,7 +114,7 @@ func runPhase0(args []string, stdout, stderr io.Writer) int {
 	}
 
 	parserLimits := limits.Sepmeta()
-	opts := phase0.Options{Rules: ruleFiles, Matcher: match.Matcher{PartialThreshold: *threshold},
+	opts := phase0.Options{Rules: ruleFiles, Matcher: match.Matcher{PartialThreshold: *threshold}.WithRules(ruleFiles),
 		Limits: parserLimits,
 		XDR: ingest.XDRBudget{MaxBase64Len: limits.MaxXDRBase64Bytes, MaxDepth: parserLimits.MaxXDRDepth,
 			MaxWasmBytes: parserLimits.MaxWasmBytes},
