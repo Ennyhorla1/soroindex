@@ -194,7 +194,7 @@ func FuzzParseNetworkMap(f *testing.F) {
 func TestValidateRPCURLs(t *testing.T) {
 	ok := []string{"", "https://rpc.example", "mainnet=https://a.example,testnet=https://b.example"}
 	for _, v := range ok {
-		if err := ValidateRPCURLs(v); err != nil {
+		if err := ValidateRPCURLs(v, false); err != nil {
 			t.Errorf("%q: %v", v, err)
 		}
 	}
@@ -203,11 +203,11 @@ func TestValidateRPCURLs(t *testing.T) {
 		"mainnet=https://u:p@a.example,testnet=https://b.example",
 		"testnet=https://b.example,mainnet=https://u@a.example",
 	} {
-		if err := ValidateRPCURLs(v); !errors.Is(err, ErrCredentialsInURL) {
+		if err := ValidateRPCURLs(v, false); !errors.Is(err, ErrCredentialsInURL) {
 			t.Errorf("%q: err = %v, want ErrCredentialsInURL", v, err)
 		}
 	}
-	if err := ValidateRPCURLs("devnet=https://x"); err == nil {
+	if err := ValidateRPCURLs("devnet=https://x", false); err == nil {
 		t.Error("unknown network accepted")
 	}
 }

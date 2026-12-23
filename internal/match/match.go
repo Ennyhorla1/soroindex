@@ -76,18 +76,18 @@ type EventMatchResult struct {
 
 // Result is the outcome of matching one Wasm against one rule file.
 type Result struct {
-	SEP             int               `json:"sep"`
-	RulesetVersion  string            `json:"ruleset_version"`
+	SEP                int               `json:"sep"`
+	RulesetVersion     string            `json:"ruleset_version"`
 	EffectiveThreshold float64           `json:"effective_threshold"`
-	Status          Status            `json:"status"`
-	OKCount         int               `json:"ok_count"`
-	RequiredCount   int               `json:"required_count"`
-	Missing         []string          `json:"missing"`
-	Mismatched      []Mismatch        `json:"mismatched"`
-	MatchedVariants map[string]string `json:"matched_variants"`
-	Extra           []string          `json:"extra"`
-	Coverage        Coverage          `json:"coverage"`
-	Events          *EventMatchResult `json:"events,omitempty"`
+	Status             Status            `json:"status"`
+	OKCount            int               `json:"ok_count"`
+	RequiredCount      int               `json:"required_count"`
+	Missing            []string          `json:"missing"`
+	Mismatched         []Mismatch        `json:"mismatched"`
+	MatchedVariants    map[string]string `json:"matched_variants"`
+	Extra              []string          `json:"extra"`
+	Coverage           Coverage          `json:"coverage"`
+	Events             *EventMatchResult `json:"events,omitempty"`
 }
 
 // Matcher holds the tunable cutoff between partial and mismatch.
@@ -116,16 +116,16 @@ func NoSpec(r RuleFile) Result {
 		threshold = *r.PartialThreshold
 	}
 	return Result{
-		SEP:             r.SEP,
-		RulesetVersion:  r.RulesetVersion,
+		SEP:                r.SEP,
+		RulesetVersion:     r.RulesetVersion,
 		EffectiveThreshold: threshold,
-		Status:          StatusNoSpec,
-		RequiredCount:   len(r.Required),
-		Missing:         []string{},
-		Mismatched:      []Mismatch{},
-		MatchedVariants: map[string]string{},
-		Extra:           []string{},
-		Coverage:        Coverage{},
+		Status:             StatusNoSpec,
+		RequiredCount:      len(r.Required),
+		Missing:            []string{},
+		Mismatched:         []Mismatch{},
+		MatchedVariants:    map[string]string{},
+		Extra:              []string{},
+		Coverage:           Coverage{},
 	}
 }
 
@@ -170,14 +170,14 @@ func (m Matcher) Match(fns []sepmeta.FnSig, r RuleFile) Result {
 		}
 	}
 	res := Result{
-		SEP:             r.SEP,
-		RulesetVersion:  r.RulesetVersion,
+		SEP:                r.SEP,
+		RulesetVersion:     r.RulesetVersion,
 		EffectiveThreshold: threshold,
-		RequiredCount:   totalRequired,
-		Missing:         []string{},
-		Mismatched:      []Mismatch{},
-		MatchedVariants: map[string]string{},
-		Extra:           []string{},
+		RequiredCount:      totalRequired,
+		Missing:            []string{},
+		Mismatched:         []Mismatch{},
+		MatchedVariants:    map[string]string{},
+		Extra:              []string{},
 	}
 
 	inRules := map[string]bool{}

@@ -1,13 +1,12 @@
 package config
 
 import (
-"errors"
-	"testing"
+	"errors"
 	"flag"
 	"io"
 	"strings"
+	"testing"
 )
-
 
 func TestApplyEnv(t *testing.T) {
 	env := map[string]string{"SEP47IDX_RPC_URL": "https://env", "SEP47IDX_NETWORK": "mainnet", "SEP47IDX_JSON": "true"}

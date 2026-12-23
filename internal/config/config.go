@@ -86,15 +86,15 @@ var ErrCredentialsInURL = errors.New("RPC URL must not contain credentials; use 
 
 // Common holds the flags every command shares (CLAUDE.md §5.12).
 type Common struct {
-	Network        Network
-	RPCURL         string
-	DB             string
-	JSON           bool
-	RPCTimeout     time.Duration
-	Concurrency    int
-	RPCHeaderName  string // header name, e.g. "Authorization"; not secret
+	Network           Network
+	RPCURL            string
+	DB                string
+	JSON              bool
+	RPCTimeout        time.Duration
+	Concurrency       int
+	RPCHeaderName     string // header name, e.g. "Authorization"; not secret
 	AllowInsecureHTTP bool
-	RPCHeaderValue string // header value; never logged or stored
+	RPCHeaderValue    string // header value; never logged or stored
 }
 
 // RedactedRPCURL returns the URL with sensitive userinfo and query parameters removed.
@@ -163,7 +163,7 @@ func RegisterCommon(fs *flag.FlagSet) func() (Common, error) {
 		if (c.RPCHeaderName == "") != (c.RPCHeaderValue == "") {
 			return Common{}, invalid(errors.New("--rpc-header-name and --rpc-header-value must both be set or both be unset"))
 		}
-if err := ValidateRPCURLs(c.RPCURL, c.AllowInsecureHTTP); err != nil {
+		if err := ValidateRPCURLs(c.RPCURL, c.AllowInsecureHTTP); err != nil {
 			return Common{}, err
 		}
 		return c, nil
@@ -210,16 +210,16 @@ func ValidateRPCURL(rawURL string, allowInsecure bool) error {
 // multi-network map (mainnet=<url>,testnet=<url>). A map is checked entry by
 // entry: parsing the whole map as one URL always fails, and would skip the
 // credential check on each URL that multi-network serve actually dials.
-func ValidateRPCURLs(value string) error {
+func ValidateRPCURLs(value string, allowInsecure bool) error {
 	if !IsNetworkMap(value) {
-		return ValidateRPCURL(value)
+		return ValidateRPCURL(value, allowInsecure)
 	}
 	urls, err := ParseNetworkMap(value)
 	if err != nil {
 		return invalid(fmt.Errorf("--rpc-url: %w", err))
 	}
 	for _, name := range sortedKeys(urls) {
-		if err := ValidateRPCURL(urls[name]); err != nil {
+		if err := ValidateRPCURL(urls[name], allowInsecure); err != nil {
 			return fmt.Errorf("--rpc-url %s: %w", name, err)
 		}
 	}

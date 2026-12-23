@@ -21,15 +21,15 @@ var ErrInvalidRules = errors.New("invalid rule file")
 
 // RuleFile is one SEP's interface rules (rules/sep-NNNN.json).
 type RuleFile struct {
-	SEP            int                `json:"sep"`
-	RulesetVersion string             `json:"ruleset_version"`
-	Source         string             `json:"source"`
-	Required       []FnRule           `json:"required"`
-	Optional       []FnRule           `json:"optional"`
-	Types          map[string]UDTRule `json:"types,omitempty"`
-	Events         []EventRule        `json:"events,omitempty"`
+	SEP              int                `json:"sep"`
+	RulesetVersion   string             `json:"ruleset_version"`
+	Source           string             `json:"source"`
+	Required         []FnRule           `json:"required"`
+	Optional         []FnRule           `json:"optional"`
+	Types            map[string]UDTRule `json:"types,omitempty"`
+	Events           []EventRule        `json:"events,omitempty"`
 	PartialThreshold *float64           `json:"partial_threshold,omitempty"`
-	Requires       []int              `json:"requires,omitempty"`
+	Requires         []int              `json:"requires,omitempty"`
 }
 
 // UDTRule is the structure a SEP gives one of its user-defined types: struct
