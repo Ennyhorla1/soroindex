@@ -62,6 +62,79 @@ On the golden fixtures, `token_full_sep.wasm` reports `sep41-v0.5.2`, `token_ful
 
 A historical file must describe a SEP that has a current file. It must name exactly one type per input position, have a `ruleset_version` equal to its file name's version, be older than the current file, and have no `requires`. The loader rejects anything else.
 
+## SEP-44: Token Memo Extension
+
+`rules/sep-0044.json` (`sep44-v0.2.1`) is derived from SEP-44 Version 0.2.1, updated
+9 September 2024, status Draft. The SEP file last changed in stellar-protocol commit
+`d4d17e6c73` (17 June 2025); I read it at master `347763fe47` on 23 December 2026. The text
+defines one trait, which the rule file copies:
+
+```rust
+pub trait TokenInterface {
+    fn transfer_memo(env: Env, from: Address, to: Address, amount: i128, memo: u64);
+}
+```
+
+The file `requires` SEP-41, so a contract matches only when it also has every SEP-41
+function. That counts toward `ok_count`: a plain SEP-41 token scores 10 of 11 and is
+`partial`, with `transfer_memo` missing. The SEP's `transfer` event has a fourth topic
+the SEP does not type, so no event is matched.
+
+`internal/match/sep44_test.go` covers a SEP-41 + SEP-44 token (`match`), a SEP-41-only
+token (`partial`), `transfer_memo` alone (`mismatch`) and a wrong memo type. Those tests
+build the function lists in Go. No golden Wasm fixture is committed for SEP-44, because
+`testdata/wasm` must be byte-identical to the pinned Docker build
+(`scripts/build-fixtures.sh`) and that build could not be run when this file was added.
+
+## Check a rule file before sending it
+
+`sep47idx rules` is the offline loop for writing a file. It reads files only and
+never touches a database or the network.
+
+```text
+$ sep47idx rules list
+SEP-44  sep44-v0.2.1  sep-0044.json
+  sha256: 1f3314a75cc368191de93a4f615579b39bfcf9738be55f58c06b8727748cdeb5
+  rules:  1 required, 0 optional, 0 events, requires SEP-41
+  source: stellar/stellar-protocol ecosystem/sep-0044.md, Version 0.2.1, ...
+...
+```
+
+`rules list` shows every embedded rule file, or the files in `--rules DIR`, with the
+SHA-256 of its bytes.
+
+`rules check FILE` runs what the loader runs and says where the first defect is, as
+`file:line:column: path: message`. It exits 1 on a problem and 0 otherwise. A warning
+(for example, the same `ruleset_version` as the loaded file) does not fail it. It
+checks the JSON, unknown fields, the rules in `rules/schema.json`'s sense, that a
+`sep-NNNN.json` file name matches its `sep`, that every `requires` SEP is known
+and that the candidate adds no `requires` cycle.
+
+```text
+$ sep47idx rules check rules/sep-0044.json
+rules/sep-0044.json: warning: ruleset_version sep44-v0.2.1 is the version already loaded for SEP-44; change it if any rule changed, so sync --recompute re-matches
+rules/sep-0044.json: ok (SEP-44, sep44-v0.2.1)
+
+$ sep47idx rules check bad/sep-0044.json
+bad/sep-0044.json:7:73: required[0].inputs[3]: transfer_memo: input 3 type "u64" invalid or repeated
+```
+
+`rules try FILE WASM` runs the matcher with the candidate in place of the loaded file
+for its SEP, against a local Wasm, and prints the verdict as `wasm` and `inspect` do. With
+`--json` it prints the same `interface_matches` object the API returns.
+
+```text
+$ sep47idx rules try rules/sep-0044.json testdata/wasm/token_full_sep.wasm
+1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96: ok (parser), local file testdata/wasm/token_full_sep.wasm, tried with sep-0044.json
+Inferred SEP-44: partial (sep44-v0.2.1), 10 functions matched
+  Missing: transfer_memo
+  Extra: mint, upgrade, __constructor
+  Coverage: 10 required OK, 0 optional OK, 3 extra
+  Matched variants: transfer.inputs[1]=MuxedAddress
+```
+
+(`token_full_sep.wasm` is a SEP-41 token without `transfer_memo`, so SEP-44 is `partial`.) A candidate that fails `check` is not tried.
+
 ## Status thresholds
 
 The threshold remains configurable. The mainnet census calculation and the
@@ -96,4 +169,5 @@ the project's design of only checking SEPs that define concrete interface functi
 - [ ] Every required function and type matches the text; nothing optional marked required.
 - [ ] `source` names the SEP file, its version, its updated date, and the date you diffed it.
 - [ ] `make rules-check` passes.
+- [ ] `sep47idx rules check` prints no problem for the file, and `sep47idx rules try` gives the verdict you expect on a Wasm that should match and one that should not.
 - [ ] A test in `internal/match` covers at least one matching and one mismatching spec.

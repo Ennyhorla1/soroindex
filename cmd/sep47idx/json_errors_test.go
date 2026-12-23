@@ -80,12 +80,14 @@ func failuresPastFlags(t *testing.T) map[string][][]string {
 		"migrate":     {{"--json"}, {"--status", "--dry-run", "--json"}},
 		"phase0":      {{"--max-wasm-bytes", "0", "--json"}},
 		"query":       {{"--limit", "0", "--json"}},
+		"rules":       {{"--json"}, {"check", filepath.Join(t.TempDir(), "missing.json"), "--json"}},
 		"seed":        {{"--json"}},
 		"serve":       {{"--wait-for-db", "-1s", "--json"}},
 		"stats":       {{"extra", "--json"}},
 		"sync":        {{"--start-ledger", "9", "--stop-ledger", "5", "--json"}, {"--max-wasm-bytes", "0", "--json"}},
 		"version":     {{"extra", "--json"}},
 		"wasm":        {{"not-a-hash", "--json"}},
+		"watch":       {{"--contract", "not-a-contract", "--json"}},
 	}
 }
 
