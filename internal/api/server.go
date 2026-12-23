@@ -107,6 +107,7 @@ func New(o Options) (*Server, error) {
 	}
 	if o.ReportFS == nil {
 		o.ReportFS = report.FS
+	}
 	for name, limit := range o.NetworkRateLimits {
 		if _, ok := o.Networks[name]; !ok {
 			return nil, fmt.Errorf("api: rate limit for %q, which is not served", name)
@@ -139,22 +140,49 @@ func New(o Options) (*Server, error) {
 	}
 	limiter := newIPLimiter()
 	s := &Server{options: o, versions: versions, rules: loaded, mux: http.NewServeMux(), backends: o.Networks, limiter: limiter}
-	s.mux.HandleFunc("GET /v1/health", s.health)
-	s.mux.HandleFunc("GET /v1/contracts", s.contracts)
-	s.mux.HandleFunc("GET /contracts", s.contracts)
-	s.mux.HandleFunc("GET /v1/contracts/{id}", s.contract)
-	s.mux.HandleFunc("GET /v1/contracts/{id}/history", s.history)
-	s.mux.HandleFunc("GET /v1/wasm/{hash}", s.wasm)
-	s.mux.HandleFunc("GET /v1/seps", s.seps)
-	s.mux.HandleFunc("GET /v1/stats", s.stats)
-	s.mux.HandleFunc("GET /v1/stats/toolchains", s.toolchains)
-	s.mux.HandleFunc("GET /v1/stats/history", s.statsHistory)
-	s.mux.HandleFunc("GET /v1/rules", s.rulesets)
-	s.mux.HandleFunc("GET /v1/events/upgrades", s.upgradesSSE)
+	for _, rt := range s.routes() {
+		s.mux.HandleFunc(rt.pattern, rt.handler)
+	}
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "endpoint not found")
 	})
 	return s, nil
+}
+
+// Query parameters each endpoint accepts, besides network, which dispatch
+// removes before any handler runs. The handlers pass these lists to
+// parseQuery, and the routes table below repeats them, so the OpenAPI drift
+// test compares what the server really accepts with docs/openapi.yaml.
+var (
+	contractsQuery = []string{"ids", "implements", "implements_any", "tier", "kind", "archived", "exec_ref_owner", "limit", "cursor", "expiring_before", "sac_asset", "matched_version"}
+	pageQuery      = []string{"limit", "cursor"}
+	upgradesQuery  = []string{"since", "contract", "sep"}
+)
+
+// route is one registered endpoint and the query parameters it accepts.
+type route struct {
+	pattern string
+	query   []string
+	handler http.HandlerFunc
+}
+
+// routes lists every endpoint the server registers. NewServer registers
+// from this table, so it cannot differ from the routes that answer.
+func (s *Server) routes() []route {
+	return []route{
+		{"GET /v1/health", nil, s.health},
+		{"GET /v1/contracts", contractsQuery, s.contracts},
+		{"GET /contracts", contractsQuery, s.contracts},
+		{"GET /v1/contracts/{id}", nil, s.contract},
+		{"GET /v1/contracts/{id}/history", pageQuery, s.history},
+		{"GET /v1/wasm/{hash}", pageQuery, s.wasm},
+		{"GET /v1/seps", pageQuery, s.seps},
+		{"GET /v1/stats", nil, s.stats},
+		{"GET /v1/stats/toolchains", nil, s.toolchains},
+		{"GET /v1/stats/history", nil, s.statsHistory},
+		{"GET /v1/rules", nil, s.rulesets},
+		{"GET /v1/events/upgrades", upgradesQuery, s.upgradesSSE},
+	}
 }
 
 func validateBackend(name string, b Backend) error {
@@ -401,7 +429,7 @@ func (s *Server) upgradesSSE(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "bad_request", "only GET is supported")
 		return
 	}
-	q, err := parseQuery(r, "since", "contract", "sep")
+	q, err := parseQuery(r, upgradesQuery...)
 	if err != nil {
 		writeError(w, 400, "bad_request", "unknown, repeated or empty query parameter")
 		return
