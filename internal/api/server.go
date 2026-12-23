@@ -107,6 +107,7 @@ func New(o Options) (*Server, error) {
 	}
 	if o.ReportFS == nil {
 		o.ReportFS = report.FS
+	}
 	for name, limit := range o.NetworkRateLimits {
 		if _, ok := o.Networks[name]; !ok {
 			return nil, fmt.Errorf("api: rate limit for %q, which is not served", name)
