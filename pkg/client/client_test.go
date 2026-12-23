@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/Soroban-CII/soroindex/internal/api"
@@ -556,4 +559,45 @@ func TestAPIErrorAs(t *testing.T) {
 	if apiErr.Code != "not_found" {
 		t.Fatal("wrong code")
 	}
+}
+
+// An event is one event however the body is split into reads: before the
+// parser read line by line, a read that ended inside a line cut the event in
+// two and the halves were dropped as malformed.
+func TestParseSSESplitReads(t *testing.T) {
+	stream := "retry: 5000\n\nid: 7\ndata: {\"contract_id\":\"CA\",\"ledger\":7}\n\n" +
+		": comment\r\nid: 9\r\ndata: {\"contract_id\":\"CB\",\"ledger\":9}\r\n\r\n" +
+		"data: not json\n\n" +
+		"id: 11\ndata: {\"contract_id\":\"CC\",\"ledger\":11}" // no blank line before EOF
+	tests := []struct {
+		name   string
+		reader io.Reader
+	}{
+		{"whole body in one read", strings.NewReader(stream)},
+		{"one byte per read", iotest.OneByteReader(strings.NewReader(stream))},
+		{"reads that end mid-line", iotest.HalfReader(strings.NewReader(stream))},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []uint32
+			err := parseSSE(tc.reader, func(c VersionChange) error {
+				got = append(got, c.Ledger)
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, []uint32{7, 9, 11}) {
+				t.Fatalf("ledgers = %v, want [7 9 11]", got)
+			}
+		})
+	}
+	t.Run("a handler error stops the stream", func(t *testing.T) {
+		stop := errors.New("stop")
+		calls := 0
+		err := parseSSE(strings.NewReader(stream), func(VersionChange) error { calls++; return stop })
+		if !errors.Is(err, stop) || calls != 1 {
+			t.Fatalf("err = %v after %d calls, want stop after 1", err, calls)
+		}
+	})
 }
