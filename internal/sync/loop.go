@@ -29,6 +29,16 @@ var ErrNetworkReset = errors.New("network was reset: the RPC's ledger history no
 // about a day at 5 seconds per ledger, which no usable node is behind.
 const DefaultResetThreshold = 17280
 
+// DefaultLagRetries is how many times in a row Run waits and rechecks the
+// window after the RPC rejects a ledger as out of its range
+// (ingest.ErrLedgerOutOfRange) before it gives up. A node behind a load
+// balancer that trails the tip by a ledger or two catches up within one or
+// two ledger closes; five rechecks one second apart cover that.
+const DefaultLagRetries = 5
+
+// DefaultLagRetryWait is the pause before each of those rechecks.
+const DefaultLagRetryWait = time.Second
+
 // LedgerHasher is implemented by sources that can return the hash of one
 // retained ledger. The loop uses it to compare the stored checkpoint with
 // the node's history before writing; ingest.LedgerSource implements it.
@@ -84,6 +94,10 @@ type Loop struct {
 	Prefetch func(context.Context, ingest.Batch) error
 	// ResetThreshold overrides DefaultResetThreshold (ledgers).
 	ResetThreshold uint32
+	// LagRetries overrides DefaultLagRetries; LagRetryWait overrides
+	// DefaultLagRetryWait. Tests shorten the wait.
+	LagRetries   int
+	LagRetryWait time.Duration
 	// Log receives protocol-change records; nil discards them.
 	Log *slog.Logger
 }
@@ -118,13 +132,17 @@ func (l *Loop) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	lagging := 0 // consecutive out-of-range answers; reset by a fetched batch or a caught-up tip
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		w, err := l.Source.Window(ctx)
 		if err != nil {
-			return err
+			if err := l.waitForLaggingNode(ctx, err, &lagging); err != nil {
+				return err
+			}
+			continue
 		}
 		if w.Oldest == 0 || w.Oldest > w.Latest {
 			return errors.New("sync: invalid retention window")
@@ -145,6 +163,7 @@ func (l *Loop) Run(ctx context.Context) error {
 			checked = true
 		}
 		if last == w.Latest {
+			lagging = 0
 			if l.Progress != nil {
 				l.Progress(last, w.Latest, true, BatchMetrics{})
 			}
@@ -169,8 +188,16 @@ func (l *Loop) Run(ctx context.Context) error {
 
 		b, err := l.Source.Fetch(ctx, last+1)
 		if err != nil {
-			return err
+			// The window just put last+1 inside the node's range, so an
+			// out-of-range answer means another node behind the tip took
+			// the call. Recheck the window rather than fail; it still
+			// reports a real retention gap as ErrRetentionGap.
+			if err := l.waitForLaggingNode(ctx, err, &lagging); err != nil {
+				return err
+			}
+			continue
 		}
+		lagging = 0
 		if b.From != last+1 || b.To < b.From || b.To-b.From >= 200 || len(b.Facts) != int(b.To-b.From+1) {
 			return fmt.Errorf("%w: incomplete batch %d..%d", ingest.ErrLedgerGap, b.From, b.To)
 		}
@@ -239,6 +266,37 @@ func (l *Loop) Run(ctx context.Context) error {
 			return nil
 		}
 		// Window calls getLatestLedger again before any caught_up report.
+	}
+}
+
+// waitForLaggingNode decides whether a Window or Fetch error is a node
+// behind the tip (ingest.ErrLedgerOutOfRange) that is worth another look.
+// It returns err unchanged when err is anything else or the retries are
+// spent, ctx.Err() if the context ends while waiting, and nil after the
+// wait, when Run should recheck the window. Nothing is written either way.
+func (l *Loop) waitForLaggingNode(ctx context.Context, err error, lagging *int) error {
+	retries := l.LagRetries
+	if retries <= 0 {
+		retries = DefaultLagRetries
+	}
+	if !errors.Is(err, ingest.ErrLedgerOutOfRange) || *lagging >= retries {
+		return err
+	}
+	*lagging++
+	if l.Log != nil {
+		l.Log.WarnContext(ctx, "rpc node behind the tip; rechecking the window", "attempt", *lagging, "of", retries, "err", err)
+	}
+	wait := l.LagRetryWait
+	if wait <= 0 {
+		wait = DefaultLagRetryWait
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
 	}
 }
 
