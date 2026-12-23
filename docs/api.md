@@ -34,6 +34,25 @@ characters. Invalid input returns 400; absent resources return 404. Unknown
 paths return 404. Collections return 200 with an empty array when nothing matches.
 Errors use `{"error":{"code":"not_found|bad_request|rate_limited|internal","message":"..."}}`.
 
+### Error codes and statuses
+
+The API uses the following code/status pairs. Examples were captured from
+`go test ./internal/api -run TestDocumentedErrorExamples -v` against fixture
+databases:
+
+| Code | HTTP status | When returned | Captured request and response |
+| --- | --- | --- | --- |
+| `not_found` | 404 Not Found | The requested endpoint or contract is absent. | `GET /v2/contracts` → `{"error":{"code":"not_found","message":"endpoint not found"}}` |
+| `bad_request` | 400 Bad Request | A query parameter, identifier, or filter is invalid. | `GET /v1/health?extra=1` → `{"error":{"code":"bad_request","message":"health takes no query parameters"}}` |
+| `bad_request` | 405 Method Not Allowed | The request uses a method other than GET. | `POST /v1/health` → `{"error":{"code":"bad_request","message":"only GET is supported"}}` |
+| `rate_limited` | 429 Too Many Requests | The peer IP exceeds the configured per-minute request limit. | With `--rate-limit 1`, the second `GET /v1/stats` from one IP → `{"error":{"code":"rate_limited","message":"request limit exceeded"}}` |
+| `internal` | 500 Internal Server Error | The index cannot read or encode its own data, or an endpoint fails internally. | `GET /v1/health` with malformed stored sync progress → `{"error":{"code":"internal","message":"invalid sync progress"}}` |
+| `internal` | 503 Service Unavailable | The live ledger tip is unavailable or behind the index. | `GET /v1/health` when the RPC request fails → `{"error":{"code":"internal","message":"latest ledger unavailable"}}` |
+
+Error responses do not expose provider or database details. The `internal` code
+uses both 500 and 503: the status distinguishes an internal processing failure
+from an unavailable dependency.
+
 A server started with one `--db` serves that network. If it is started with
 `--db mainnet=<path>,testnet=<path>`, every endpoint requires
 `network=mainnet` or `network=testnet`; omitting it, repeating it or naming an
