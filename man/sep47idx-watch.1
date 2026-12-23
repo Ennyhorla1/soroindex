@@ -1,0 +1,30 @@
+.TH "SEP47IDX-watch" "1"
+.SH NAME
+sep47idx-watch \- follow contract upgrades on a running server
+.SH SYNOPSIS
+.B sep47idx watch
+.RI [ options ]
+.SH DESCRIPTION
+follow contract upgrades on a running server
+.SH OPTIONS
+.nf
+Usage of watch:
+  -contract string
+        comma-separated contract IDs; only their upgrades are followed
+  -json
+        print one JSON object per upgrade per line (env SEP47IDX_JSON)
+  -max-events int
+        stop after printing this many upgrades; 0 runs until interrupted
+  -max-retries int
+        give up after this many reconnects in a row without an event; 0 retries forever
+  -network string
+        network header to send, for a server that serves several; empty sends none
+  -reconnect-delay duration
+        wait before reconnecting after the stream ends or fails (default 5s)
+  -sep string
+        comma-separated SEP numbers; only upgrades that change a claim or inferred status for one of them
+  -server string
+        base URL of a running sep47idx serve (env SEP47IDX_SERVER) (default "http://127.0.0.1:8080")
+  -since uint
+        start after this ledger; 0 follows from the server's oldest change
+.fi
