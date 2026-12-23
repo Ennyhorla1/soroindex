@@ -118,8 +118,9 @@ func (p Pragmas) addPragmas(q url.Values, readOnly bool) {
 	}
 }
 
-// The defaults below are set from the measurements in docs/sync-benchmark.md
-// and docs/query-benchmark.md.
+// The defaults match SQLite's own. Measurements in docs/sync-benchmark.md and
+// docs/query-benchmark.md found no tested setting that beat them, so they are
+// kept rather than tuned on noise.
 const (
 	defaultCacheSizeKiB = 2000
 	defaultMmapSizeMiB  = -1

@@ -191,3 +191,26 @@ ships the benchmark, the fixture builder and this record, so the design can be
 reviewed against numbers. Until a design is approved, `/v1/seps` and
 `/v1/stats` should be treated as unsuitable for public traffic on an index
 approaching this size.
+
+## SQLite pragmas on the read path (issue #267)
+
+`BenchmarkContractsMillionClaims` honours `SEP47IDX_SQLITE_CACHE_KIB` and
+`SEP47IDX_SQLITE_MMAP_MIB` for its read-only connection. Measured on
+2026-12-23 on windows/amd64 (Intel i5-6300U, 4 logical CPUs), go1.27.5,
+`-benchtime=100x`, on a machine shared with other builds. Two runs per setting
+(p50 / p95 in ms):
+
+| Setting | cache (KiB) | mmap (MiB) | run 1 | run 2 |
+| --- | --- | --- | --- | --- |
+| A (default) | 2000 | off | 28.1 / 72.7 | 26.1 / 107.5 |
+| B | 65536 | 256 | 27.0 / 96.7 | 26.1 / 80.7 |
+| C | 16384 | off | 27.2 / 50.4 | not completed |
+
+The p50 is the same across settings (26 to 28 ms). The p95 moves by more
+between two runs of one setting than between settings, which marks it as noise.
+No tested setting beat the defaults on this fixture, so the defaults are
+unchanged.
+
+```sh
+go test ./internal/store -run '^$' -bench '^BenchmarkContractsMillionClaims$' -benchtime=100x -count=1 -v
+```
