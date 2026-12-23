@@ -30,3 +30,12 @@ These come from the golden fixtures in `testdata/wasm`, built from the Rust sour
 | `not_token.wasm` | SEP-41 | `mismatch` 0/10 | A false claim: three unrelated functions |
 | `multi_sep.wasm` | SEP-41, SEP-40 | `mismatch` 1/10 | Two `contractmeta!` lines in separate modules; SEP-47 joins them |
 | `no_meta.wasm` | none | `mismatch` 0/10 | Meta section stripped; spec intact |
+
+## Spec versus exports
+
+The spec section is metadata written at build time. Nothing in it proves the module provides the functions it lists. `Analyze` therefore also reads the module's export section (names, kinds and indices only; no function body is decoded) and compares:
+
+- **Spec function with no export.** The spec advertises something the module does not export. The inferred tier does not count it, so the SEP-41 matcher reports it as `missing`.
+- **Export with no spec entry.** The module exports a function the spec never mentions. It is recorded and does not affect the match. The Soroban SDK's placeholder export `_` is ignored.
+
+`ReadExports` applies the limits that already guard custom sections (module size, section count, section size) and is covered by `FuzzReadExports`. If the export section cannot be read, the spec is used as written and the parse is recorded as `partial`, because nothing then shows the spec to be wrong. The two lists are available on the analysis result (`SpecNotExported`, `ExportedNotInSpec`); they are not stored in the database, which would be a schema change.
