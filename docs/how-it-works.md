@@ -5,9 +5,17 @@
 A Soroban contract's Wasm carries two custom sections the index reads:
 
 - `contractmetav0`: key/value meta entries. SEP-47 uses the key `sep`, with a comma-separated list of SEP numbers. Several `sep` entries are normal: each Rust module may add its own, and SEP-47 joins them.
-- `contractspecv0`: the interface. Every function with its parameter and return types.
+- `contractspecv0`: the declared interface. It lists functions with their
+  parameter and return types, and events with their names, prefix topics,
+  parameter names and types, topic/data locations, and data format.
 
 `pkg/sepmeta` reads both. It treats the bytes as hostile: every length is checked against the bytes remaining and a configured limit before anything is allocated, and malformed input is an error, never a crash. Four fuzz targets ran 10 minutes each on 7 October 2026 without a failure. On 25 November 2026 `FuzzReadCustomSections`, which now also checks `ReadCustomSectionsAt` against `ReadCustomSections`, ran 10 minutes (22,888,448 executions), and two structure-aware targets that build valid spec and meta streams ran 10 minutes each (`FuzzDecodeSpecStructured`: 9,756,093 executions; `FuzzDecodeMetaStructured`: 11,615,694). None failed. The first 30 seconds of `FuzzDecodeSpecStructured` found one misclassification, fixed before those runs; its input is committed under `pkg/sepmeta/testdata/fuzz/`. The index never executes Wasm.
+
+Event specs describe the event layout, not event behavior. The parser reports
+the declared prefix topics and the types and locations of parameters, but it
+does not inspect runtime event emissions or prove that a contract emits an
+event. `mint` and `clawback`, for example, are event specs in SEP-41 rather
+than functions; static interface matching must treat them as events.
 
 Tokens that do not follow SEP-47's format are kept, not dropped: `041` and `SEP-41` count as 41 in the default lenient mode, with a `leading_zero` or `prefixed_token` anomaly recorded. `abc`, empty tokens, and values over 4 KiB produce no SEP and are recorded as anomalies.
 

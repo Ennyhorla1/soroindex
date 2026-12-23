@@ -158,7 +158,17 @@ func FuzzDecodeSpec(f *testing.F) {
 		if err2 != nil || !reflect.DeepEqual(Functions(again), fns) {
 			t.Fatalf("round trip changed functions (%v)", err2)
 		}
-		_ = Events(spec)
+		events := Events(spec)
+		for _, event := range events {
+			for _, param := range event.Params {
+				if param.Type == "" || param.Type == "invalid" || strings.HasPrefix(param.Type, "unknown:") {
+					t.Fatalf("decoded event rendered type %q in %+v", param.Type, event)
+				}
+			}
+		}
+		if !reflect.DeepEqual(Events(again), events) {
+			t.Fatalf("round trip changed events")
+		}
 	})
 }
 
