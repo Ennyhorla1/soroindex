@@ -155,3 +155,39 @@ func (t *Tx) WasmArchived(ctx context.Context, hash string) (bool, error) {
 	}
 	return status == "archived", err
 }
+
+// ContractIDs lists every contract ID in the index. The ingest layer uses it
+// once to learn which TTL key hashes belong to known instances.
+func (t *Tx) ContractIDs(ctx context.Context) ([]string, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT contract_id FROM contracts ORDER BY contract_id`)
+	if err != nil {
+		return nil, fmt.Errorf("list contract ids: %w", err)
+	}
+	defer func() { _ = rows.Close() }() // read-only rows
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list contract ids: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// RaiseLiveUntil records a TTL change for a known contract's instance. It keeps
+// the highest value seen, so replaying an older ledger cannot shrink it, and it
+// touches nothing else: a TTL extension is not an upgrade. It reports whether
+// the contract exists.
+func (t *Tx) RaiseLiveUntil(ctx context.Context, id string, liveUntil uint32) (bool, error) {
+	res, err := t.execResult(ctx, "raise live_until "+id, `UPDATE contracts SET live_until_ledger = CASE
+  WHEN live_until_ledger IS NULL THEN ? ELSE max(live_until_ledger, ?) END WHERE contract_id = ?`, liveUntil, liveUntil, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("raise live_until %s: %w", id, err)
+	}
+	return n == 1, nil
+}
