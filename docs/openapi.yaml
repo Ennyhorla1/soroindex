@@ -322,6 +322,22 @@ paths:
         `report/<network>-summary.json` as a single point when no run has written the trend file yet.
         `source` names the file. It does not read the index. The response has no `ETag`,
         because a new build can change it at the same index position. Takes only `network`.
+      parameters:
+        - $ref: "#/components/parameters/network"
+      responses:
+        "200":
+          description: Adoption history; `series` is empty and `source` null when the report holds no run for the network
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsHistory"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/Internal"
+
   /v1/rules:
     get:
       operationId: getRules
@@ -336,11 +352,6 @@ paths:
         - $ref: "#/components/parameters/network"
       responses:
         "200":
-          description: Adoption history; `series` is empty and `source` null when the report holds no run for the network
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/StatsHistory"
           description: Loaded rule files
           content:
             application/json:
