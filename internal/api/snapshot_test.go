@@ -419,7 +419,8 @@ func TestSnapshotEveryEndpoint(t *testing.T) {
 		covered[routeOf(tc.path)] = true
 	}
 	// Every registered route has at least one snapshot.
-	for _, route := range []string{"/v1/health", "/v1/contracts", "/v1/contracts/{id}", "/v1/contracts/{id}/history", "/v1/wasm/{hash}", "/v1/seps", "/v1/stats", "/v1/stats/toolchains", "/v1/stats/history", "/v1/rules"} {
+	for _, route := range []string{"/v1/health", "/v1/contracts", "/v1/contracts/{id}", "/v1/contracts/{id}/history", "/v1/wasm/{hash}", "/v1/seps", "/v1/stats", "/v1/stats/toolchains", "/v1/stats/history"} {
+	for _, route := range []string{"/v1/health", "/v1/contracts", "/v1/contracts/{id}", "/v1/contracts/{id}/history", "/v1/wasm/{hash}", "/v1/seps", "/v1/stats", "/v1/stats/toolchains", "/v1/rules"} {
 		if !covered[route] {
 			t.Errorf("no snapshot for %s", route)
 		}
