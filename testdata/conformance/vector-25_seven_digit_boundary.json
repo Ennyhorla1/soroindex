@@ -1,0 +1,62 @@
+{
+  "input": {
+    "kind": "vector",
+    "name": "25_seven_digit_boundary",
+    "wasm_sha256": "cc3b23984c88990dd290992d8de363f4cf31d0bb94b690367f3848731a8fdf18"
+  },
+  "py_stellar_sdk": {
+    "items": [
+      [
+        "sep",
+        "1000000"
+      ]
+    ],
+    "ok": true,
+    "parts": [
+      [
+        {
+          "lenient": {
+            "ok": true,
+            "seps": [
+              1000000
+            ]
+          },
+          "part": "1000000",
+          "strict": {
+            "ok": true,
+            "seps": [
+              1000000
+            ]
+          }
+        }
+      ]
+    ],
+    "supported_seps": {
+      "ok": true,
+      "seps": [
+        1000000
+      ]
+    },
+    "supported_seps_strict": {
+      "ok": true,
+      "seps": [
+        1000000
+      ]
+    }
+  },
+  "stellar_cli": {
+    "interface": {
+      "error": "❌ error: no interface present in provided WASM file",
+      "ok": false
+    },
+    "meta": {
+      "entries": [
+        [
+          "sep",
+          "1000000"
+        ]
+      ],
+      "ok": true
+    }
+  }
+}

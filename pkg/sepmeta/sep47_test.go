@@ -128,6 +128,8 @@ func TestParseSEP47Rules(t *testing.T) {
 		{"double comma yields an empty token", sep("41,,46"), Lenient, []int{41, 46}, []string{"", AnomalyEmptyToken, ""}, 1},
 		{"trailing comma yields an empty token", sep("41,"), Lenient, []int{41}, []string{"", AnomalyEmptyToken}, 1},
 		{"six digits are accepted", sep("999999"), Strict, []int{999999}, []string{""}, 1},
+		{"first seven-digit value is oversized", sep("1000000"), Lenient, []int{}, []string{AnomalyOversized}, 1},
+		{"first seven-digit value is oversized in strict mode", sep("1000000"), Strict, []int{}, []string{AnomalyOversized}, 1},
 		{"seven digits are oversized", sep("1234567"), Lenient, []int{}, []string{AnomalyOversized}, 1},
 		{"value over 4 KiB is one oversized token", sep(strings.Repeat("41,", 1400)), Lenient, []int{}, []string{AnomalyOversized}, 1},
 		{"duplicates are deduplicated", sep("41,41"), Strict, []int{41}, []string{"", ""}, 1},
