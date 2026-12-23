@@ -15,6 +15,30 @@ import (
 // stops a sync instead of being worked around.
 var ErrLedgerGap = errors.New("ledgers not consecutive")
 
+// ErrLedgerOutOfRange means the RPC node that answered getLedgers rejected
+// the start ledger as outside its window (JSON-RPC -32600, invalid request).
+// Behind a load balancer, such as the public testnet RPC, this happens at
+// the tip: getLatestLedger is answered by one node and getLedgers by another
+// that is a ledger or two behind it. The error is marked rather than retried
+// here because only the caller knows the window it already checked; sync
+// rechecks the window before trying again, so a real retention gap is still
+// reported as one. The JSON-RPC message is never parsed (see rpc.Error).
+var ErrLedgerOutOfRange = errors.New("getLedgers start ledger is outside the answering node's window")
+
+// codeInvalidRequest is the JSON-RPC 2.0 "Invalid Request" code, which
+// stellar-rpc returns for a getLedgers start ledger outside its window.
+const codeInvalidRequest = -32600
+
+// markOutOfRange wraps an invalid-request rpc.Error from getLedgers with
+// ErrLedgerOutOfRange. The rpc.Error stays reachable with errors.As.
+func markOutOfRange(err error) error {
+	var re *rpc.Error
+	if errors.As(err, &re) && re.Code == codeInvalidRequest {
+		return fmt.Errorf("%w: %w", ErrLedgerOutOfRange, err)
+	}
+	return err
+}
+
 // Window is the range of ledgers an RPC node can serve.
 type Window struct {
 	Oldest, Latest uint32
@@ -56,7 +80,7 @@ func (s *LedgerSource) Window(ctx context.Context) (Window, error) {
 	}
 	page, err := s.RPC.GetLedgers(ctx, rpc.LedgersRequest{StartLedger: latest.Sequence, Limit: 1})
 	if err != nil {
-		return Window{}, fmt.Errorf("probe retention window: %w", err)
+		return Window{}, fmt.Errorf("probe retention window: %w", markOutOfRange(err))
 	}
 	w := Window{Oldest: page.OldestLedger, Latest: max(latest.Sequence, page.LatestLedger)}
 	if w.Oldest == 0 || w.Oldest > w.Latest {
@@ -109,7 +133,7 @@ func (s *LedgerSource) Fetch(ctx context.Context, from uint32) (Batch, error) {
 	}
 	page, err := s.RPC.GetLedgers(ctx, rpc.LedgersRequest{StartLedger: from, Limit: s.limit()})
 	if err != nil {
-		return Batch{}, fmt.Errorf("getLedgers from %d: %w", from, err)
+		return Batch{}, fmt.Errorf("getLedgers from %d: %w", from, markOutOfRange(err))
 	}
 	b := Batch{From: from, To: from - 1, Latest: page.LatestLedger}
 	for i, l := range page.Ledgers {
