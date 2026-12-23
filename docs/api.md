@@ -489,6 +489,18 @@ Phase 0 report committed with the server's build: `report/<network>-trend.json`,
 `report/<network>-summary.json` as a single point when no run has written the trend file yet.
 `source` names the file. It does not read the index. The response has no `ETag`,
 because a new build can change it at the same index position. Takes only `network`.
+
+| Parameter | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `network` | query | string: `mainnet`, `testnet` | no | `mainnet` or `testnet`. Required, exactly once, when the server was started with more than one database; a single-network server also accepts its own name. |
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Adoption history; `series` is empty and `source` null when the report holds no run for the network | `StatsHistory` |
+| 400 | Invalid parameter or cursor | `Error` |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+
 ### `GET /v1/rules`
 
 The rule files this server loaded and matches against.
@@ -505,7 +517,6 @@ when the server starts. Takes only `network`.
 
 | Status | Meaning | Body |
 | --- | --- | --- |
-| 200 | Adoption history; `series` is empty and `source` null when the report holds no run for the network | `StatsHistory` |
 | 200 | Loaded rule files | `Rules` |
 | 400 | Invalid parameter or cursor | `Error` |
 | 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
@@ -541,7 +552,10 @@ Resume with `since` or the `Last-Event-ID` header; the header takes precedence.
 before the stream starts, like every other query parameter, and apply to a
 resumed stream exactly as to a new one. Events of one ledger are never split
 across reads, so resuming after the last `id` received loses nothing.
-Connection limits and idle timeouts follow the server's settings.
+Connection limits and idle timeouts follow the server's settings. The server caps
+the open streams in total (`--max-streams`, default 1000) and per peer IP
+(`--max-streams-per-ip`, default 20); a request over a cap gets 429 `rate_limited`
+with `Retry-After: 5`. On shutdown every open stream ends.
 
 | Parameter | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -935,13 +949,6 @@ n of the measured population declare a SEP; pct is 100 n / of
 #### `TrendSEP`
 
 One SEP's counts at one run
-#### `Rules`
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `rules` | array of `RulesetInfo` | yes |  |
-
-#### `RulesetInfo`
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -957,6 +964,18 @@ Wasm hashes and contracts
 | --- | --- | --- | --- |
 | `hashes` | integer | yes |  |
 | `contracts` | integer | yes |  |
+
+#### `Rules`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rules` | array of `RulesetInfo` | yes |  |
+
+#### `RulesetInfo`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `sep` | integer | yes |  |
 | `ruleset_version` | string | yes | The version inferred results report for this SEP |
 | `source` | string | yes | Where the rules came from, as the rule file states it |
 | `sha256` | string | yes | Lowercase hex SHA-256 of the rule file as loaded |

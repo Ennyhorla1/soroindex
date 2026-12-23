@@ -350,6 +350,10 @@ multi-network serve, one dashboard per network is a `network="mainnet"`
 selector. `/metrics` is not rate limited and has no authentication: bind it
 to a private address or keep it behind your proxy.
 
+### Upgrade stream caps
+
+Each `GET /v1/events/upgrades` stream holds a goroutine and polls the database every five seconds, so `serve` caps them. `--max-streams` (default 1000) limits the open streams in the whole process and `--max-streams-per-ip` (default 20) limits them per peer IP; `0` turns a cap off. A request over a cap gets `429` with the standard `rate_limited` error and `Retry-After: 5`. With `--metrics`, `soroindex_open_streams` reports how many are open. When `serve` receives its stop signal it tells every open stream to end, so it exits within the 10 second shutdown timeout instead of waiting for the streams. The flags can come from the environment (`SEP47IDX_MAX_STREAMS`, `SEP47IDX_MAX_STREAMS_PER_IP`) or the `--config` file.
+
 ### Rate limits per network
 
 `--rate-limit` sets requests per minute per peer IP for every network a

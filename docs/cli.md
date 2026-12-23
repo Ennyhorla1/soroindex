@@ -391,6 +391,7 @@ set; another tier, from the flag, the environment or a config file, is an error.
 | `--implements-any` | none | comma-separated alternative SEPs (OR) |
 | `--kind` | none | wasm, wasm_ref or sac |
 | `--limit` | `50` | page size, 1..500 |
+| `--matched-version` | none | only contracts whose newest implemented version of a SEP is this ruleset version, e.g. sep41-v0.5.2; inferred tier, the default when --tier is not set |
 | `--tier` | `declared` | declared, inferred, verified or protocol |
 
 Also takes the [common flags](#common-flags).
@@ -1025,7 +1026,10 @@ SIGINT and SIGTERM shut down gracefully. The server does not sync the index.
 | `--cors-allowed-origins` | none | comma-separated allowed browser origins; empty allows all (env SEP47IDX_CORS_ALLOWED_ORIGINS) |
 | `--idle-timeout` | `1m0s` | maximum time to wait for next request on keep-alive connection |
 | `--max-header-bytes` | `16384` | maximum size of request headers in bytes |
+| `--max-streams` | `1000` | open upgrade streams (GET /v1/events/upgrades) in the whole process; over it a request gets 429; 0 disables the cap (env SEP47IDX_MAX_STREAMS) |
+| `--max-streams-per-ip` | `20` | open upgrade streams per peer IP; over it a request gets 429; 0 disables the cap (env SEP47IDX_MAX_STREAMS_PER_IP) |
 | `--metrics` | off | serve Prometheus-text request counts and latency histograms at /metrics |
+| `--network-rate-limit` | none | per-network override of --rate-limit, e.g. mainnet=60,testnet=600; a served network not named uses --rate-limit |
 | `--rate-limit` | `0` | requests per minute per peer IP; 0 disables limiting |
 | `--read-header-timeout` | `5s` | maximum time to read request headers |
 | `--read-timeout` | `20s` | maximum time to read request body |

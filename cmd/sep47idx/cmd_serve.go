@@ -33,6 +33,8 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	rate := fs.Int("rate-limit", 0, "requests per minute per peer IP; 0 disables limiting")
 	networkRates := fs.String("network-rate-limit", "", "per-network override of --rate-limit, e.g. mainnet=60,testnet=600; a served network not named uses --rate-limit")
 	corsOrigins := fs.String("cors-allowed-origins", "", "comma-separated allowed browser origins; empty allows all (env SEP47IDX_CORS_ALLOWED_ORIGINS)")
+	maxStreams := fs.Int("max-streams", 1000, "open upgrade streams (GET /v1/events/upgrades) in the whole process; over it a request gets 429; 0 disables the cap (env SEP47IDX_MAX_STREAMS)")
+	maxStreamsPerIP := fs.Int("max-streams-per-ip", 20, "open upgrade streams per peer IP; over it a request gets 429; 0 disables the cap (env SEP47IDX_MAX_STREAMS_PER_IP)")
 	metrics := fs.Bool("metrics", false, "serve Prometheus-text request counts and latency histograms at /metrics")
 	readHeaderTimeout := fs.Duration("read-header-timeout", 5*time.Second, "maximum time to read request headers")
 	readTimeout := fs.Duration("read-timeout", 20*time.Second, "maximum time to read request body")
@@ -47,7 +49,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return readExit("serve", err, stderr, jsonMode)
 	}
-	if fs.NArg() != 0 || *rate < 0 {
+	if fs.NArg() != 0 || *rate < 0 || *maxStreams < 0 || *maxStreamsPerIP < 0 {
 		return readExit("serve", clierr.Newf("bad_request", "invalid rate-limit or positional arguments"), stderr, jsonMode)
 	}
 	limits, err := config.ParseNetworkRateLimits(*networkRates)
@@ -70,7 +72,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	observe := observability{metrics: *metrics, logger: slog.New(slog.NewJSONHandler(stderr, nil)), networkRateLimits: limits}
+	observe := observability{maxStreams: *maxStreams, maxStreamsPerIP: *maxStreamsPerIP, metrics: *metrics, logger: slog.New(slog.NewJSONHandler(stderr, nil)), networkRateLimits: limits}
 	var handler http.Handler
 	label := cfg.Network.Name
 	var cleanup func()
@@ -104,6 +106,8 @@ type observability struct {
 	metrics           bool
 	logger            *slog.Logger
 	networkRateLimits map[string]int
+	maxStreams        int
+	maxStreamsPerIP   int
 }
 
 func singleNetworkHandler(ctx context.Context, cfg config.Common, rate int, waitForDB time.Duration, corsAllowedOrigins []string, obs observability) (http.Handler, func(), error) {
@@ -130,7 +134,7 @@ func singleNetworkHandler(ctx context.Context, cfg config.Common, rate int, wait
 		cleanup()
 		return nil, nil, clierr.Newf("network_mismatch", "RPC network does not match %s", cfg.Network.Name)
 	}
-	h, err := api.New(api.Options{Store: s, Network: cfg.Network.Name, RPC: client, RateLimit: rate, NetworkRateLimits: obs.networkRateLimits, CORSAllowedOrigins: corsAllowedOrigins, Metrics: obs.metrics, Logger: obs.logger})
+	h, err := api.New(api.Options{Store: s, Network: cfg.Network.Name, RPC: client, RateLimit: rate, NetworkRateLimits: obs.networkRateLimits, MaxStreams: obs.maxStreams, MaxStreamsPerIP: obs.maxStreamsPerIP, CORSAllowedOrigins: corsAllowedOrigins, Metrics: obs.metrics, Logger: obs.logger})
 	if err != nil {
 		cleanup()
 		return nil, nil, err
@@ -229,7 +233,7 @@ func multiNetworkHandler(ctx context.Context, cfg config.Common, rate int, corsA
 		}
 		backends[name] = api.Backend{Store: s, Network: name, RPC: client}
 	}
-	h, err := api.New(api.Options{Networks: backends, RateLimit: rate, NetworkRateLimits: obs.networkRateLimits, CORSAllowedOrigins: corsAllowedOrigins, Metrics: obs.metrics, Logger: obs.logger})
+	h, err := api.New(api.Options{Networks: backends, RateLimit: rate, NetworkRateLimits: obs.networkRateLimits, MaxStreams: obs.maxStreams, MaxStreamsPerIP: obs.maxStreamsPerIP, CORSAllowedOrigins: corsAllowedOrigins, Metrics: obs.metrics, Logger: obs.logger})
 	if err != nil {
 		cleanup()
 		return nil, nil, err
@@ -261,6 +265,11 @@ func serveHTTP(ctx context.Context, listener net.Listener, handler http.Handler,
 		WriteTimeout:      writeTimeout,
 		IdleTimeout:       idleTimeout,
 		MaxHeaderBytes:    maxHeaderBytes,
+	}
+	// A stream never returns by itself, so Shutdown would wait for the full
+	// timeout; tell the handler to end its streams first.
+	if c, ok := handler.(interface{ CloseStreams() }); ok {
+		server.RegisterOnShutdown(c.CloseStreams)
 	}
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()

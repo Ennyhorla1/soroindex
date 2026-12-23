@@ -179,6 +179,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.options.Metrics && r.Method == http.MethodGet && r.URL.Path == MetricsPath {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		_ = s.metrics.write(w) // connection errors cannot be reported after headers
+		_, _ = fmt.Fprintf(w, "# HELP soroindex_open_streams Upgrade streams (GET /v1/events/upgrades) open now.\n# TYPE soroindex_open_streams gauge\nsoroindex_open_streams %d\n", s.streams.open())
 		return
 	}
 	sw := &statusWriter{ResponseWriter: w}
