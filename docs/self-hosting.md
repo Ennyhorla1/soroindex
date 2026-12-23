@@ -19,9 +19,10 @@ Every flag can come from an environment variable (see [CLI reference](cli.md)):
 | Variable | Use |
 | --- | --- |
 | `SEP47IDX_NETWORK` | `mainnet`, `testnet`, or `futurenet` |
-| `SEP47IDX_RPC_URL` | RPC endpoint; required for mainnet |
+| `SEP47IDX_RPC_URL` | RPC endpoint; required for mainnet. Comma-separate several URLs for failover (see below) |
 | `SEP47IDX_DB` | Database path |
 | `SEP47IDX_RPC_TIMEOUT`, `SEP47IDX_RPC_CONCURRENCY` | RPC tuning |
+| `SEP47IDX_SQLITE_CACHE_KIB`, `SEP47IDX_SQLITE_MMAP_MIB`, `SEP47IDX_SQLITE_BUSY_TIMEOUT`, `SEP47IDX_SQLITE_WAL_AUTOCHECKPOINT` | SQLite tuning for `sync` and `serve` (see below) |
 | `SEP47IDX_ADDR` | HTTP listen address (default `:8080`) |
 | `SEP47IDX_RATE_LIMIT` | Requests per minute per peer IP; 0 disables |
 | `SEP47IDX_CORS_ALLOWED_ORIGINS` | Comma-separated exact browser origins; unset allows all |
@@ -36,6 +37,40 @@ Every flag can come from an environment variable (see [CLI reference](cli.md)):
 | `SEP47IDX_RPC_HEADER_VALUE` | Secret value for the header; never logged or stored |
 
 Stellar's docs list mainnet RPC providers. Several public endpoints answered a 200-key `getLedgerEntries` call correctly on 7 October 2026, among them `https://soroban-rpc.mainnet.stellar.gateway.fm`, which the mainnet census used. Futurenet has a public SDF RPC at `https://rpc-futurenet.stellar.org`.
+
+## RPC failover
+
+`sync`, `serve` and `phase0` accept more than one RPC provider. Repeat `--rpc-url`, or put several URLs in `SEP47IDX_RPC_URL` separated by commas:
+
+```sh
+sep47idx sync --network mainnet --follow \
+  --rpc-url https://rpc-a.example --rpc-url https://rpc-b.example
+SEP47IDX_RPC_URL=https://rpc-a.example,https://rpc-b.example sep47idx serve --network mainnet
+```
+
+One URL behaves exactly as before. With several:
+
+- **Order.** The first URL is preferred; later URLs are tried in the order given only when an earlier one fails. Duplicates and blank entries are ignored.
+- **Network check.** Before a provider's data is used for the first time, the pool calls `getNetwork`. A provider that serves a different network is dropped for the life of the process, with a warning that names its host and the passphrase it returned. If no provider serves the configured network, the call fails; the index never reads another network's data.
+- **Retries.** Each provider keeps the client's own retry policy (exponential backoff with jitter on 429, 5xx and timeouts). Only after a provider has exhausted its attempts does the pool move to the next one. A provider that was merely unreachable is tried again on later calls, so it comes back on its own.
+- **Credentials.** `--rpc-header-name` and `--rpc-header-value` are sent to every provider. Use one value that all of them accept, or run separate processes.
+- **Logs.** Warnings name the provider host only, never the full URL, because URLs often carry API keys in the path.
+- **doctor.** `sep47idx doctor` checks each provider and reports `rpc[1]`, `rpc[2]` and so on in failover order, then an `rpc` line that passes when at least one provider is usable. A provider that is down or on the wrong network fails its own line, so a dead standby shows up before it is needed. The `lag` check uses the first healthy provider.
+
+Not every command uses the pool: `check`, `seed`, `stats` and `inspect` still use the first URL.
+
+## SQLite tuning
+
+`sync` and `serve` take four SQLite settings. Each has a flag and an environment variable, and an out-of-range value stops the command at startup with `invalid sqlite pragma`.
+
+| Flag | Environment variable | Meaning |
+| --- | --- | --- |
+| `--sqlite-cache-kib` | `SEP47IDX_SQLITE_CACHE_KIB` | Page cache per connection, KiB |
+| `--sqlite-mmap-mib` | `SEP47IDX_SQLITE_MMAP_MIB` | Memory-mapped read size, MiB; `-1` turns it off |
+| `--sqlite-busy-timeout` | `SEP47IDX_SQLITE_BUSY_TIMEOUT` | Wait on a lock before failing |
+| `--sqlite-wal-autocheckpoint` | `SEP47IDX_SQLITE_WAL_AUTOCHECKPOINT` | WAL pages that trigger a checkpoint; `-1` turns it off |
+
+The first three apply to every connection. `wal-autocheckpoint` needs write access, so `serve`'s read-only connections never receive it. The defaults and the measurements behind them are in [Sync throughput benchmark](sync-benchmark.md) and [Million-claim query benchmark](query-benchmark.md).
 
 ## Authenticated RPC providers
 

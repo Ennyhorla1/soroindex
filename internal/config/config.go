@@ -98,7 +98,8 @@ type Common struct {
 
 // commonRaw holds flag values before resolution.
 type commonRaw struct {
-	network, rpcURL, db           string
+	network, db                   string
+	rpcURL                        urlList
 	json                          bool
 	rpcTimeout                    time.Duration
 	concurrency                   int
@@ -116,7 +117,7 @@ func RegisterCommon(fs *flag.FlagSet) func() (Common, error) {
 	var configFile string
 	fs.StringVar(&configFile, "config", "", "path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file")
 	fs.StringVar(&r.network, "network", "testnet", "network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK)")
-	fs.StringVar(&r.rpcURL, "rpc-url", "", "Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default "+Testnet.DefaultRPCURL+", futurenet default "+Futurenet.DefaultRPCURL+")")
+	fs.Var(&r.rpcURL, "rpc-url", "Stellar RPC URL; repeat the flag or comma-separate URLs (env SEP47IDX_RPC_URL) to add failover providers, tried in the order given (testnet default "+Testnet.DefaultRPCURL+", futurenet default "+Futurenet.DefaultRPCURL+")")
 	fs.StringVar(&r.db, "db", "", "SQLite database path (env SEP47IDX_DB; default ./data/<network>.db)")
 	fs.BoolVar(&r.json, "json", false, "print JSON (env SEP47IDX_JSON)")
 	fs.DurationVar(&r.rpcTimeout, "rpc-timeout", 30*time.Second, "timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT)")
@@ -139,7 +140,7 @@ func RegisterCommon(fs *flag.FlagSet) func() (Common, error) {
 			return Common{}, err
 		}
 		c := Common{
-			Network: n, RPCURL: r.rpcURL, DB: r.db, JSON: r.json,
+			Network: n, RPCURL: r.rpcURL.String(), DB: r.db, JSON: r.json,
 			RPCTimeout: r.rpcTimeout, Concurrency: r.concurrency,
 			RPCHeaderName: r.rpcHeaderName, RPCHeaderValue: r.rpcHeaderValue,
 		}
@@ -183,7 +184,12 @@ func ValidateRPCURL(rawURL string) error {
 // credential check on each URL that multi-network serve actually dials.
 func ValidateRPCURLs(value string) error {
 	if !IsNetworkMap(value) {
-		return ValidateRPCURL(value)
+		for _, u := range SplitRPCURLs(value) {
+			if err := ValidateRPCURL(u); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	urls, err := ParseNetworkMap(value)
 	if err != nil {

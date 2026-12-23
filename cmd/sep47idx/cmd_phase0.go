@@ -97,7 +97,7 @@ func runPhase0(args []string, stdout, stderr io.Writer) int {
 	}
 
 	log := slog.New(slog.NewJSONHandler(stderr, nil))
-	client, err := rpc.New(rpc.Config{URL: cfg.RPCURL, Timeout: cfg.RPCTimeout, Concurrency: cfg.Concurrency, Logger: log, AuthHeaderName: cfg.RPCHeaderName, AuthHeaderValue: cfg.RPCHeaderValue})
+	client, err := newRPC(cfg, log)
 	if err != nil {
 		return fail(stderr, jsonMode, "phase0", err)
 	}
@@ -143,7 +143,7 @@ func runPhase0(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-func runMainnetPhase0(ctx context.Context, c *rpc.Client, hashes, instances, execRefs string, o phase0.Options) (phase0.Result, error) {
+func runMainnetPhase0(ctx context.Context, c ingest.RPC, hashes, instances, execRefs string, o phase0.Options) (phase0.Result, error) {
 	if hashes == "" || instances == "" {
 		return phase0.Result{}, clierr.Newf("bad_request", "mainnet needs --hashes and --instances (export them with scripts/hubble-export.sql)")
 	}

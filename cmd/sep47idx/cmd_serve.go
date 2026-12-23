@@ -29,6 +29,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	jsonMode := jsonRequested(args)
 	fs := newFlagSet("serve", stderr, jsonMode)
 	resolve := config.RegisterCommon(fs)
+	pragmas := registerPragmaFlags(fs)
 	addr := fs.String("addr", ":8080", "HTTP listen address")
 	rate := fs.Int("rate-limit", 0, "requests per minute per peer IP; 0 disables limiting")
 	networkRates := fs.String("network-rate-limit", "", "per-network override of --rate-limit, e.g. mainnet=60,testnet=600; a served network not named uses --rate-limit")
@@ -70,7 +71,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	observe := observability{metrics: *metrics, logger: slog.New(slog.NewJSONHandler(stderr, nil)), networkRateLimits: limits}
+	observe := observability{pragmas: pragmas(), metrics: *metrics, logger: slog.New(slog.NewJSONHandler(stderr, nil)), networkRateLimits: limits}
 	var handler http.Handler
 	label := cfg.Network.Name
 	var cleanup func()
@@ -101,6 +102,8 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 // observability is the access-log, metrics and per-network rate-limit
 // setting shared by both handlers.
 type observability struct {
+	// pragmas tunes every read-only database connection serve opens.
+	pragmas           store.Pragmas
 	metrics           bool
 	logger            *slog.Logger
 	networkRateLimits map[string]int
@@ -110,12 +113,12 @@ func singleNetworkHandler(ctx context.Context, cfg config.Common, rate int, wait
 	if err := cfg.RequireRPC(); err != nil {
 		return nil, nil, err
 	}
-	s, err := openReadOnlyWithWait(ctx, cfg.DB, cfg.Network.Passphrase, waitForDB)
+	s, err := openReadOnlyWithWaitPragmas(ctx, cfg.DB, cfg.Network.Passphrase, waitForDB, obs.pragmas)
 	if err != nil {
 		return nil, nil, err
 	}
 	cleanup := func() { _ = s.Close() }
-	client, err := rpc.New(rpc.Config{URL: cfg.RPCURL, Timeout: cfg.RPCTimeout, Concurrency: cfg.Concurrency, AuthHeaderName: cfg.RPCHeaderName, AuthHeaderValue: cfg.RPCHeaderValue})
+	client, err := newRPC(cfg, nil)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
@@ -139,15 +142,19 @@ func singleNetworkHandler(ctx context.Context, cfg config.Common, rate int, wait
 }
 
 func openReadOnlyWithWait(ctx context.Context, dbPath, passphrase string, wait time.Duration) (*store.Store, error) {
+	return openReadOnlyWithWaitPragmas(ctx, dbPath, passphrase, wait, store.Pragmas{})
+}
+
+func openReadOnlyWithWaitPragmas(ctx context.Context, dbPath, passphrase string, wait time.Duration, pragmas store.Pragmas) (*store.Store, error) {
 	if wait <= 0 {
-		return store.Open(ctx, dbPath, store.Options{Passphrase: passphrase, ReadOnly: true})
+		return store.Open(ctx, dbPath, store.Options{Passphrase: passphrase, ReadOnly: true, Pragmas: pragmas})
 	}
 	deadline := time.Now().Add(wait)
 	for {
 		var err error
 		if _, statErr := os.Stat(dbPath); statErr == nil {
 			var s *store.Store
-			s, err = store.Open(ctx, dbPath, store.Options{Passphrase: passphrase, ReadOnly: true})
+			s, err = store.Open(ctx, dbPath, store.Options{Passphrase: passphrase, ReadOnly: true, Pragmas: pragmas})
 			if err == nil {
 				return s, nil
 			}
@@ -207,7 +214,7 @@ func multiNetworkHandler(ctx context.Context, cfg config.Common, rate int, corsA
 			cleanup()
 			return nil, nil, err
 		}
-		s, err := store.Open(ctx, db, store.Options{Passphrase: n.Passphrase, ReadOnly: true})
+		s, err := store.Open(ctx, db, store.Options{Passphrase: n.Passphrase, ReadOnly: true, Pragmas: obs.pragmas})
 		if err != nil {
 			cleanup()
 			return nil, nil, fmt.Errorf("%s: %w", name, err)

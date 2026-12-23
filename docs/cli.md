@@ -50,7 +50,7 @@ commands:
 | `--rpc-header-name` | none | HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME) |
 | `--rpc-header-value` | none | value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE) |
 | `--rpc-timeout` | `30s` | timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) |
-| `--rpc-url` | none | Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org) |
+| `--rpc-url` | none | Stellar RPC URL; repeat the flag or comma-separate URLs (env SEP47IDX_RPC_URL) to add failover providers, tried in the order given (testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org) |
 <!-- END cli flags common -->
 
 `--rpc-url` has no mainnet default because SDF runs no public mainnet RPC. The RPC's
@@ -245,6 +245,10 @@ Seeds an index, recomputes interface matches, or applies consecutive ledger batc
 | `--partial-threshold` | `0.5` | match.partial_threshold |
 | `--recompute` | off | re-run the matcher for Wasm whose stored ruleset_version differs from the loaded rules (no network) |
 | `--seed` | none | CSV of contract_id[,wasm_hash] to seed from (e.g. the Hubble Q2 export) |
+| `--sqlite-busy-timeout` | `10s` | how long a connection waits on a lock before failing (env SEP47IDX_SQLITE_BUSY_TIMEOUT) |
+| `--sqlite-cache-kib` | `2000` | SQLite page cache per connection in KiB (env SEP47IDX_SQLITE_CACHE_KIB) |
+| `--sqlite-mmap-mib` | `-1` | SQLite memory-mapped read size in MiB; -1 turns mmap off (env SEP47IDX_SQLITE_MMAP_MIB) |
+| `--sqlite-wal-autocheckpoint` | `1000` | WAL pages that trigger a checkpoint; -1 turns it off; applied to the writer only, never to read-only connections (env SEP47IDX_SQLITE_WAL_AUTOCHECKPOINT) |
 | `--start-ledger` | `0` | first ledger to index on an unseeded database |
 | `--stop-ledger` | `0` | stop after committing this ledger; 0 means no limit (must be &gt;= start-ledger when both are set) |
 | `--verify-url` | none | secondary RPC URL to cross-check ledger hashes against the primary (must serve the same network) |
@@ -391,6 +395,7 @@ set; another tier, from the flag, the environment or a config file, is an error.
 | `--implements-any` | none | comma-separated alternative SEPs (OR) |
 | `--kind` | none | wasm, wasm_ref or sac |
 | `--limit` | `50` | page size, 1..500 |
+| `--matched-version` | none | only contracts whose newest implemented version of a SEP is this ruleset version, e.g. sep41-v0.5.2; inferred tier, the default when --tier is not set |
 | `--tier` | `declared` | declared, inferred, verified or protocol |
 
 Also takes the [common flags](#common-flags).
@@ -1026,9 +1031,14 @@ SIGINT and SIGTERM shut down gracefully. The server does not sync the index.
 | `--idle-timeout` | `1m0s` | maximum time to wait for next request on keep-alive connection |
 | `--max-header-bytes` | `16384` | maximum size of request headers in bytes |
 | `--metrics` | off | serve Prometheus-text request counts and latency histograms at /metrics |
+| `--network-rate-limit` | none | per-network override of --rate-limit, e.g. mainnet=60,testnet=600; a served network not named uses --rate-limit |
 | `--rate-limit` | `0` | requests per minute per peer IP; 0 disables limiting |
 | `--read-header-timeout` | `5s` | maximum time to read request headers |
 | `--read-timeout` | `20s` | maximum time to read request body |
+| `--sqlite-busy-timeout` | `10s` | how long a connection waits on a lock before failing (env SEP47IDX_SQLITE_BUSY_TIMEOUT) |
+| `--sqlite-cache-kib` | `2000` | SQLite page cache per connection in KiB (env SEP47IDX_SQLITE_CACHE_KIB) |
+| `--sqlite-mmap-mib` | `-1` | SQLite memory-mapped read size in MiB; -1 turns mmap off (env SEP47IDX_SQLITE_MMAP_MIB) |
+| `--sqlite-wal-autocheckpoint` | `1000` | WAL pages that trigger a checkpoint; -1 turns it off; applied to the writer only, never to read-only connections (env SEP47IDX_SQLITE_WAL_AUTOCHECKPOINT) |
 | `--wait-for-db` | `0s` | duration to wait for the database to be initialized by sync |
 | `--write-timeout` | `20s` | maximum time to write response |
 

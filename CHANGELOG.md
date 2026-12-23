@@ -225,6 +225,26 @@
 - Build with Go 1.27.4 for GO-2026-6859 (net/http `MaxBytesReader` header race in
   the HTTP/1 server), reported by the security workflow on 16 November 2026.
 
+- `sync`, `serve` and `phase0` accept `--rpc-url` several times, or a comma
+  separated `SEP47IDX_RPC_URL`, and fail over between providers in the order
+  given. A provider on the wrong network is dropped with a logged reason;
+  `phase0` uses the pool too, and `doctor` reports each provider's health as
+  `rpc[1]`, `rpc[2]` ... followed by an `rpc` summary (#252).
+- `live_until_ledger` now follows TTL extensions that arrive without an
+  instance change in the same ledger, in the same batch transaction, so
+  `expiring_before` no longer reports contracts that were already extended
+  (#249).
+- The analysis cross-checks the contract spec against the Wasm export
+  section. A spec function the module does not export is not counted by the
+  inferred tier; both difference lists are recorded on the analysis result.
+  `pkg/sepmeta.ReadExports` reads only the export section, under the same
+  limits as custom sections, with a fuzz target (#235).
+- SQLite cache size, mmap size, busy timeout and WAL autocheckpoint are
+  configurable on `sync` and `serve` by flag and `SEP47IDX_SQLITE_*`
+  variable, validated at startup. Read-only connections never receive the
+  checkpoint setting. Defaults and measurements are in
+  `docs/sync-benchmark.md` and `docs/query-benchmark.md` (#267).
+
 ## v0.1.0 — 9 November 2026
 
 Released from commit `3abe5a3`. The release candidate was first cut on 9 October 2026.

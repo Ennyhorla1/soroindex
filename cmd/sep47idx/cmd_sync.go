@@ -40,6 +40,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	flags := newFlagSet("sync", stderr, jsonMode)
 	resolve := config.RegisterCommon(flags)
 	resolveLimits := config.RegisterLimits(flags)
+	pragmas := registerPragmaFlags(flags)
 	seed := flags.String("seed", "", "CSV of contract_id[,wasm_hash] to seed from (e.g. the Hubble Q2 export)")
 	allowInvocation := flags.Bool("allow-invocation", false, "run claim sources that simulate contract calls (none ship by default)")
 	recompute := flags.Bool("recompute", false, "re-run the matcher for Wasm whose stored ruleset_version differs from the loaded rules (no network)")
@@ -78,12 +79,12 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	defer cancelSig()
 
 	// Recompute alone needs no network; seeding does.
-	var client *rpc.Client
+	var client ingest.RPC
 	if *seed != "" || incremental {
 		if err := cfg.RequireRPC(); err != nil {
 			return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "%v", err))
 		}
-		c, err := rpc.New(rpc.Config{URL: cfg.RPCURL, Timeout: cfg.RPCTimeout, Concurrency: cfg.Concurrency, Logger: log, AuthHeaderName: cfg.RPCHeaderName, AuthHeaderValue: cfg.RPCHeaderValue})
+		c, err := newRPC(cfg, log)
 		if err != nil {
 			return fail(stderr, jsonMode, "sync", err)
 		}
@@ -109,7 +110,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	if err := os.MkdirAll(filepath.Dir(cfg.DB), 0o750); err != nil {
 		return fail(stderr, jsonMode, "sync", err)
 	}
-	st, err := store.Open(ctx, cfg.DB, store.Options{Passphrase: cfg.Network.Passphrase})
+	st, err := store.Open(ctx, cfg.DB, store.Options{Passphrase: cfg.Network.Passphrase, Pragmas: pragmas()})
 	if err != nil {
 		return fail(stderr, jsonMode, "sync", err)
 	}
@@ -179,8 +180,8 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 			}
 			return ix.ApplyLedger(ctx, tx, facts)
 		}
-		if client != nil {
-			loop.RetryCounter = client.RetryCount
+		if rc, ok := client.(interface{ RetryCount() int64 }); ok {
+			loop.RetryCounter = rc.RetryCount
 		}
 		loop.Progress = func(last, latest uint32, caught bool, m indexsync.BatchMetrics) {
 			if caught {

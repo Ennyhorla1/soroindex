@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 )
@@ -37,11 +38,18 @@ type PoolConfig struct {
 	MaxBackoff       time.Duration
 	MaxResponseBytes int64
 	HTTPClient       *http.Client
-	Logger           *slog.Logger
+
+	// AuthHeaderName and AuthHeaderValue are sent to every provider, as for a
+	// single Client. The value is never logged.
+	AuthHeaderName  string
+	AuthHeaderValue string
+
+	Logger *slog.Logger
 }
 
 type poolEntry struct {
 	client *Client
+	host   string // host only: URLs can carry keys in the path or query, so only the host is logged
 	mu     sync.RWMutex
 	vetted bool // GetNetwork succeeded and passphrase confirmed
 	bad    bool // wrong passphrase — skip forever
@@ -75,9 +83,9 @@ func NewPool(cfg PoolConfig) (*Pool, error) {
 	if p.log == nil {
 		p.log = slog.Default()
 	}
-	for _, url := range cfg.URLs {
+	for _, rawURL := range cfg.URLs {
 		c, err := New(Config{
-			URL:              url,
+			URL:              rawURL,
 			Timeout:          cfg.Timeout,
 			Concurrency:      cfg.Concurrency,
 			MaxAttempts:      cfg.MaxAttempts,
@@ -88,9 +96,9 @@ func NewPool(cfg PoolConfig) (*Pool, error) {
 			Logger:           cfg.Logger,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("rpc pool: provider %q: %w", url, err)
+			return nil, fmt.Errorf("rpc pool: provider %q: %w", providerHost(rawURL), err)
 		}
-		p.entries = append(p.entries, &poolEntry{client: c})
+		p.entries = append(p.entries, &poolEntry{client: c, host: providerHost(rawURL)})
 	}
 	return p, nil
 }
@@ -147,15 +155,15 @@ func (p *Pool) do(ctx context.Context, fn func(*Client) error) error {
 			isPermanent := e.bad
 			e.mu.RUnlock()
 			if isPermanent {
-				p.log.LogAttrs(ctx, slog.LevelWarn, "rpc pool: provider excluded (passphrase mismatch)", slog.String("err", err.Error()))
+				p.log.LogAttrs(ctx, slog.LevelWarn, "rpc pool: provider excluded (passphrase mismatch)", slog.String("provider", e.host), slog.String("err", err.Error()))
 			} else {
-				p.log.LogAttrs(ctx, slog.LevelWarn, "rpc pool: provider unavailable for vetting", slog.String("err", err.Error()))
+				p.log.LogAttrs(ctx, slog.LevelWarn, "rpc pool: provider unavailable for vetting", slog.String("provider", e.host), slog.String("err", err.Error()))
 			}
 			lastErr = err
 			continue
 		}
 		if err := fn(e.client); err != nil {
-			p.log.LogAttrs(ctx, slog.LevelWarn, "rpc pool: provider failed, trying next", slog.String("err", err.Error()))
+			p.log.LogAttrs(ctx, slog.LevelWarn, "rpc pool: provider failed, trying next", slog.String("provider", e.host), slog.String("err", err.Error()))
 			lastErr = err
 			continue
 		}
@@ -209,4 +217,23 @@ func (p *Pool) GetLedgerEntries(ctx context.Context, keys []string) (LedgerEntri
 		return err
 	})
 	return out, err
+}
+
+// RetryCount returns the retries fired across every provider, so a batch's
+// retry metric still counts work done against a failover provider.
+func (p *Pool) RetryCount() int64 {
+	var n int64
+	for _, e := range p.entries {
+		n += e.client.RetryCount()
+	}
+	return n
+}
+
+// providerHost returns the host of a provider URL for logs, or "unknown".
+func providerHost(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "unknown"
+	}
+	return u.Host
 }
