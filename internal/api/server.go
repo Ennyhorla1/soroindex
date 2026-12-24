@@ -343,6 +343,7 @@ type healthResponse struct {
 	// null before the first sync batch records one. Added for issue #80;
 	// the fields above keep their meaning.
 	LastProtocol *uint32 `json:"last_protocol"`
+	Stalled      *bool   `json:"stalled,omitempty"`
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
@@ -382,6 +383,14 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		status = "initializing"
 	}
 	resp := healthResponse{Status: status, Network: b.Network, LastLedger: uint32(last), LatestLedger: latest.Sequence, Lag: latest.Sequence - uint32(last)} // #nosec G115 -- parsed with 32-bit bound
+	if last > 0 && latest.Sequence > uint32(last) {
+		if tCommit, err := b.Store.LastCommitTime(r.Context()); err == nil && tCommit > 0 {
+			if time.Since(time.Unix(tCommit, 0)) > 2*time.Minute {
+				stalled := true
+				resp.Stalled = &stalled
+			}
+		}
+	}
 	proto, ok, err := b.Store.LastProtocol(r.Context())
 	if err != nil {
 		writeError(w, 500, "internal", "cannot read sync progress")

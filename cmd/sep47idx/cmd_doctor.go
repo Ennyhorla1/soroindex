@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Soroban-CII/soroindex/internal/clierr"
 	"github.com/Soroban-CII/soroindex/internal/config"
@@ -101,6 +102,25 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 		defer func() { _ = s.Close() }()
 		report.add(doctorCheck{Name: "database", Status: doctorPass,
 			Detail: fmt.Sprintf("%s opens read-only and records the %s network passphrase", cfg.DB, cfg.Network.Name)})
+
+		// Check for stall
+		if tCommit, err := s.LastCommitTime(ctx); err == nil && tCommit > 0 {
+			secs := time.Since(time.Unix(tCommit, 0)).Seconds()
+			client, err := rpc.New(rpc.Config{URL: cfg.RPCURL, Timeout: cfg.RPCTimeout, Concurrency: cfg.Concurrency})
+			if err == nil {
+				if liveTip, err := client.GetLatestLedger(ctx); err == nil {
+					if lastL, err := s.State(ctx, store.KeyLastLedger); err == nil {
+						if lastLedgerNum, err := parseLedger(lastL); err == nil {
+							if liveTip.Sequence > lastLedgerNum && secs > 120 {
+								report.add(doctorCheck{Name: "stall", Status: doctorFail, Detail: fmt.Sprintf("follower stalled: no batch committed for %.0f seconds while RPC tip is ahead", secs), Count: int(secs), Fix: "check follow process and RPC connection"})
+							} else {
+								report.add(doctorCheck{Name: "stall", Status: doctorPass, Detail: fmt.Sprintf("last commit was %.0f seconds ago", secs), Count: int(secs)})
+							}
+						}
+					}
+				}
+			}
+		}
 
 		var check string
 		if err := s.DB.QueryRowContext(ctx, `PRAGMA quick_check(1)`).Scan(&check); err != nil || check != "ok" {

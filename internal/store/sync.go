@@ -44,6 +44,33 @@ func (t *Tx) SetCheckpoint(ctx context.Context, c Checkpoint) error {
 	return t.SetState(ctx, KeyLedgerCheckpoint, c.String())
 }
 
+// KeyLastCommitTime is the sync_state key for the timestamp of the last committed batch.
+const KeyLastCommitTime = "last_commit_time"
+
+// SetLastCommitTime records the unix timestamp (in seconds or nanoseconds/RFC3339) when a batch commits.
+func (t *Tx) SetLastCommitTime(ctx context.Context, unixNano int64) error {
+	return t.SetState(ctx, KeyLastCommitTime, strconv.FormatInt(unixNano, 10))
+}
+
+// LastCommitTime reads the timestamp of the last committed batch.
+func (s *Store) LastCommitTime(ctx context.Context) (int64, error) {
+	v, err := s.State(ctx, KeyLastCommitTime)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(v, 10, 64)
+}
+
+// LastCommitTime inside a batch transaction.
+func (t *Tx) LastCommitTime(ctx context.Context) (int64, error) {
+	var v string
+	err := t.tx.QueryRowContext(ctx, `SELECT value FROM sync_state WHERE key = ?`, KeyLastCommitTime).Scan(&v)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(v, 10, 64)
+}
+
 // Checkpoint reads the stored ledger checkpoint; ErrNotFound when an index
 // has never committed a sync batch (a fresh or seed-only index).
 func (s *Store) Checkpoint(ctx context.Context) (Checkpoint, error) {
