@@ -83,6 +83,7 @@ nav:
   - Release readiness: release-readiness.md
   - Stage I checkpoint: stage-i-checkpoint.md
   - Contributing: contributing.md
+  - Changelog: changelog.md
   - Stellar Wave:
       - Application: wave/APPLICATION.md
       - Demo script: wave/DEMO.md
