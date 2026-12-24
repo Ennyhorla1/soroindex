@@ -32,6 +32,69 @@ func init() {
 	}
 }
 
+// syncFlags are the flags only sync takes, registered once so `config check`
+// accepts exactly the keys sync does.
+type syncFlags struct {
+	seed            *string
+	allowInvocation *bool
+	recompute       *bool
+	threshold       *float64
+	start           *uint64
+	stop            *uint64
+	until           *uint64
+	follow          *bool
+	interval        *time.Duration
+	verifyURL       *string
+}
+
+func registerSyncFlags(fs *flag.FlagSet) syncFlags {
+	return syncFlags{
+		seed:            fs.String("seed", "", "CSV of contract_id[,wasm_hash] to seed from (e.g. the Hubble Q2 export)"),
+		allowInvocation: fs.Bool("allow-invocation", false, "run claim sources that simulate contract calls (none ship by default)"),
+		recompute:       fs.Bool("recompute", false, "re-run the matcher for Wasm whose stored ruleset_version differs from the loaded rules (no network)"),
+		threshold:       fs.Float64("partial-threshold", match.DefaultPartialThreshold, "match.partial_threshold"),
+		start:           fs.Uint64("start-ledger", 0, "first ledger to index on an unseeded database"),
+		stop:            fs.Uint64("stop-ledger", 0, "stop after committing this ledger; 0 means no limit (must be >= start-ledger when both are set)"),
+		until:           fs.Uint64("until-ledger", 0, "sync up to and including this ledger, then exit 0; nothing past it is written (cannot be combined with --follow or --stop-ledger, and must not be below last_ledger)"),
+		follow:          fs.Bool("follow", false, "poll for new ledgers after catching up"),
+		interval:        fs.Duration("interval", 5*time.Second, "poll interval when following"),
+		verifyURL:       fs.String("verify-url", "", "secondary RPC URL to cross-check ledger hashes against the primary (must serve the same network)"),
+	}
+}
+
+// validate applies the sync ledger range and interval rules. sync and
+// `config check` share it, so a bad pair is found before a deploy.
+func (f syncFlags) validate(fs *flag.FlagSet) error {
+	if *f.start > uint64(^uint32(0)) || (*f.start == 0 && wasSet(fs, "start-ledger")) || *f.interval <= 0 {
+		return clierr.Newf("bad_request", "start-ledger must be 1..4294967295 and interval must be positive")
+	}
+	if *f.stop > uint64(^uint32(0)) || (*f.stop == 0 && wasSet(fs, "stop-ledger")) {
+		return clierr.Newf("bad_request", "stop-ledger must be 1..4294967295")
+	}
+	if *f.stop > 0 && *f.start > 0 && *f.stop < *f.start {
+		return clierr.Newf("bad_request", "--stop-ledger %d must not be less than --start-ledger %d", *f.stop, *f.start)
+	}
+	if *f.until > uint64(^uint32(0)) || (*f.until == 0 && wasSet(fs, "until-ledger")) {
+		return clierr.Newf("bad_request", "until-ledger must be 1..4294967295")
+	}
+	if *f.until > 0 {
+		switch {
+		case *f.follow:
+			return clierr.Newf("bad_request", "--until-ledger cannot be combined with --follow")
+		case *f.stop > 0:
+			return clierr.Newf("bad_request", "--until-ledger cannot be combined with --stop-ledger")
+		case *f.start > 0 && *f.until < *f.start:
+			return clierr.Newf("bad_request", "--until-ledger %d must not be less than --start-ledger %d", *f.until, *f.start)
+		}
+	}
+	return nil
+}
+
+// incremental reports whether this run follows ledgers, which needs RPC.
+func (f syncFlags) incremental() bool {
+	return *f.seed == "" && !*f.recompute || *f.start != 0 || *f.follow || *f.until != 0
+}
+
 // runSync implements the seed and recompute paths of CLAUDE.md §5.9:
 //
 //	sep47idx sync --network <n> --seed <file>
@@ -41,16 +104,9 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	flags := newFlagSet("sync", stderr, jsonMode)
 	resolve := config.RegisterCommon(flags)
 	resolveLimits := config.RegisterLimits(flags)
-	seed := flags.String("seed", "", "CSV of contract_id[,wasm_hash] to seed from (e.g. the Hubble Q2 export)")
-	allowInvocation := flags.Bool("allow-invocation", false, "run claim sources that simulate contract calls (none ship by default)")
-	recompute := flags.Bool("recompute", false, "re-run the matcher for Wasm whose stored ruleset_version differs from the loaded rules (no network)")
-	threshold := flags.Float64("partial-threshold", match.DefaultPartialThreshold, "match.partial_threshold")
-	start := flags.Uint64("start-ledger", 0, "first ledger to index on an unseeded database")
-	stop := flags.Uint64("stop-ledger", 0, "stop after committing this ledger; 0 means no limit (must be >= start-ledger when both are set)")
-	until := flags.Uint64("until-ledger", 0, "sync up to and including this ledger, then exit 0; nothing past it is written (cannot be combined with --follow or --stop-ledger, and must not be below last_ledger)")
-	follow := flags.Bool("follow", false, "poll for new ledgers after catching up")
-	interval := flags.Duration("interval", 5*time.Second, "poll interval when following")
-	verifyURL := flags.String("verify-url", "", "secondary RPC URL to cross-check ledger hashes against the primary (must serve the same network)")
+	sf := registerSyncFlags(flags)
+	seed, allowInvocation, recompute, threshold := sf.seed, sf.allowInvocation, sf.recompute, sf.threshold
+	start, stop, until, follow, interval, verifyURL := sf.start, sf.stop, sf.until, sf.follow, sf.interval, sf.verifyURL
 	if err := parse(flags, args); err != nil {
 		return readExit("sync", err, stderr, jsonMode)
 	}
@@ -65,30 +121,18 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, jsonMode, "sync", err)
 	}
-	if *start > uint64(^uint32(0)) || (*start == 0 && wasSet(flags, "start-ledger")) || *interval <= 0 || flags.NArg() != 0 {
-		return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "start-ledger must be 1..4294967295, interval must be positive, and positional arguments are not accepted"))
+	if flags.NArg() != 0 {
+		return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "positional arguments are not accepted"))
 	}
-	if *stop > uint64(^uint32(0)) || (*stop == 0 && wasSet(flags, "stop-ledger")) {
-		return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "stop-ledger must be 1..4294967295"))
-	}
-	if *stop > 0 && *start > 0 && *stop < *start {
-		return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "--stop-ledger %d must not be less than --start-ledger %d", *stop, *start))
-	}
-	if *until > uint64(^uint32(0)) || (*until == 0 && wasSet(flags, "until-ledger")) {
-		return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "until-ledger must be 1..4294967295"))
+	if err := sf.validate(flags); err != nil {
+		return fail(stderr, jsonMode, "sync", err)
 	}
 	if *until > 0 {
-		switch {
-		case *follow:
-			return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "--until-ledger cannot be combined with --follow"))
-		case *stop > 0:
-			return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "--until-ledger cannot be combined with --stop-ledger"))
-		case *start > 0 && *until < *start:
-			return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "--until-ledger %d must not be less than --start-ledger %d", *until, *start))
-		}
+		// --until-ledger is --stop-ledger that refuses to run when the
+		// index is already past it; validate ruled out using both.
 		*stop = *until
 	}
-	incremental := *seed == "" && !*recompute || *start != 0 || *follow || *until != 0
+	incremental := sf.incremental()
 	log := slog.New(slog.NewJSONHandler(stderr, nil))
 	ctx, cancelSig := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancelSig()

@@ -135,6 +135,8 @@ func (s *Server) serveTagged(w http.ResponseWriter, r *http.Request, b Backend, 
 		etag = representationETag(etag, ct)
 	}
 	out.Set("ETag", etag)
+	out.Set("Cache-Control", s.cacheControl())
+	out.Set("X-Index-Network", b.Network)
 	if etagMatches(r.Header.Get("If-None-Match"), etag) {
 		out.Del("Content-Type")
 		w.WriteHeader(http.StatusNotModified)

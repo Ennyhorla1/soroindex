@@ -52,6 +52,11 @@ type Options struct {
 	NetworkRateLimits  map[string]int
 	Rulesets           map[int]string
 	CORSAllowedOrigins []string
+	// CacheMaxAge is the max-age sent with index reads. Zero uses
+	// DefaultCacheMaxAge; a negative value sends no-cache so every cache
+	// revalidates. It should track the sync poll interval, because the index
+	// cannot change faster than that.
+	CacheMaxAge time.Duration
 	// Metrics serves request counts and latency histograms at /metrics.
 	// It is off by default: the path is not part of the fixed /v1 surface.
 	Metrics bool
@@ -96,7 +101,7 @@ func New(o Options) (*Server, error) {
 		return nil, errors.New("api: rate-limit must not be negative")
 	}
 	for _, origin := range o.CORSAllowedOrigins {
-		if err := validateCORSOrigin(origin); err != nil {
+		if err := ValidateCORSOrigin(origin); err != nil {
 			return nil, err
 		}
 	}
@@ -181,6 +186,9 @@ func validateBackend(name string, b Backend) error {
 // returns the matched route pattern and the network served, each "" when the
 // request was answered before it was known.
 func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) (string, string) {
+	// Everything is uncacheable unless a handler's policy says otherwise:
+	// errors, health, the stream and unknown paths must never be stored.
+	w.Header().Set("Cache-Control", cacheNoStore)
 	corsAllowed := s.setCORSHeaders(w, r)
 	if r.Method == http.MethodOptions {
 		if len(s.options.CORSAllowedOrigins) > 0 {
@@ -289,7 +297,9 @@ func (s *Server) setCORSHeaders(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-func validateCORSOrigin(origin string) error {
+// ValidateCORSOrigin reports whether origin is an http(s) origin New accepts.
+// It is exported so `config check` rejects what startup would.
+func ValidateCORSOrigin(origin string) error {
 	u, err := url.Parse(origin)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
 		u.Hostname() == "" || strings.TrimSpace(origin) != origin || u.User != nil ||
@@ -515,7 +525,7 @@ func (s *Server) upgradesSSE(w http.ResponseWriter, r *http.Request) {
 
 	// Set SSE headers.
 	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", cacheNoStore)
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no") // Disable nginx buffering.
 

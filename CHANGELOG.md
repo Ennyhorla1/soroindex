@@ -112,6 +112,19 @@
 - Migration 0011 indexes `contract_versions (from_ledger, contract_id)`, which
   the upgrade stream reads by range (#336).
 - Raise the `pkg/client` coverage threshold to 85% (#339).
+- Send `Cache-Control` on responses: `public, max-age` on index reads
+  (`serve --cache-max-age`, default 10s) and `no-store` on health, the upgrade
+  stream, metrics and errors. Cacheable responses name their network in
+  `X-Index-Network` (#345).
+- Add `sep47idx config check FILE`, which validates a config file as `serve` or
+  `sync` would and prints the effective settings with secrets redacted, without
+  opening a database or the network. Config file errors now give the line and
+  column (#346).
+- Verify the systemd units in the self-hosting guide in CI, and test that the
+  binary accepts their flags (#344).
+- Fix multi-network `serve` rejecting its own `--rpc-url
+  mainnet=<url>,testnet=<url>` form as an invalid URL at startup.
+- Rename the deprecation policy's documentation nav entry to its page title (#347).
 - Add `TestSyncSurvivesSIGKILL` (build tag `killresume`, `make kill-resume`),
   run nightly by the `integration` workflow. It builds `sep47idx` and
   `scripts/fakerpc`, kills `sync` with SIGKILL at 50 or more random moments

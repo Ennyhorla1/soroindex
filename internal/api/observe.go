@@ -177,6 +177,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id := newRequestID()
 	w.Header().Set(RequestIDHeader, id)
 	if s.options.Metrics && r.Method == http.MethodGet && r.URL.Path == MetricsPath {
+		w.Header().Set("Cache-Control", cacheNoStore)
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		_ = s.metrics.write(w) // connection errors cannot be reported after headers
 		return

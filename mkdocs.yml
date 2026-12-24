@@ -50,7 +50,7 @@ nav:
   - Trust tiers: trust-tiers.md
   - Tutorial: tutorial_sep41.md
   - Cookbook: cookbook.md
-  - API reference: api_deprecation.md
+  - "/v1 Compatibility and Deprecation Policy": api_deprecation.md
   - How it works: how-it-works.md
   - Threat model: threat-model.md
   - Architecture: architecture.md

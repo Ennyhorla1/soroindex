@@ -163,8 +163,18 @@ func RegisterCommon(fs *flag.FlagSet) func() (Common, error) {
 }
 
 // ValidateRPCURL returns ErrCredentialsInURL if url has a userinfo component.
+// It also accepts the "network=url,..." form of multi-network serve and checks
+// each URL in it.
 func ValidateRPCURL(rawURL string) error {
 	if rawURL == "" {
+		return nil
+	}
+	if urls, err := ParseNetworkMap(rawURL); err == nil {
+		for name, u := range urls {
+			if err := ValidateRPCURL(u); err != nil {
+				return fmt.Errorf("network %s: %w", name, err)
+			}
+		}
 		return nil
 	}
 	u, err := url.Parse(rawURL)

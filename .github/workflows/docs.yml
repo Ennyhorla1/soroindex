@@ -26,6 +26,8 @@ on:
       - "CONTRIBUTING.md"
       - "README.md"
       - ".lychee.toml"
+      - "scripts/extract-systemd-units.py"
+      - "cmd/sep47idx/**"
       - ".github/workflows/docs.yml"
       # The tutorial's offline outputs come from this code and data.
       - "cmd/**"
@@ -219,6 +221,29 @@ jobs:
           lycheeVersion: ${{ env.LYCHEE_VERSION }}
           fail: true
           args: --config .lychee.toml --no-progress docs README.md CONTRIBUTING.md MAINTAINING.md SECURITY.md CODE_OF_CONDUCT.md report/ADOPTION.md
+
+  # The units in docs/self-hosting.md are extracted and checked by systemd
+  # itself. The flags they pass are checked against the binary by
+  # TestDocumentedSystemdUnitsUseFlagsTheBinaryAccepts in the test job.
+  systemd-units:
+    runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: build the binary the units run
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o sep47idx ./cmd/sep47idx
+          sudo install -m 0755 sep47idx /usr/local/bin/sep47idx
+      - name: create the service user the units name
+        run: sudo useradd --system --home-dir /var/lib/sep47idx --create-home sep47idx
+      - name: extract each documented unit
+        run: python3 scripts/extract-systemd-units.py docs/self-hosting.md "$RUNNER_TEMP/units"
+      - name: systemd-analyze verify
+        run: systemd-analyze verify "$RUNNER_TEMP"/units/*.service
 
   deploy:
     needs: publish
