@@ -55,10 +55,12 @@ func TestValidateRPCURLNetworkMap(t *testing.T) {
 		{"a map of plain URLs is accepted", "mainnet=https://m.example,testnet=https://t.example", false},
 		{"credentials in any entry are rejected", "mainnet=https://m.example,testnet=https://u:p@t.example", true},
 		{"a URL with a query is still one URL", "https://rpc.example/?key=abc", false},
+		{"credentials in a URL with a query are rejected", "https://u:p@rpc.example/?key=abc", true},
+		{"a malformed map is rejected, not read as one URL", "devnet=https://u:p@d.example", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := ValidateRPCURL(tc.value); (err != nil) != tc.wantErr {
-				t.Fatalf("ValidateRPCURL(%q) = %v", tc.value, err)
+			if err := ValidateRPCURLs(tc.value, false); (err != nil) != tc.wantErr {
+				t.Fatalf("ValidateRPCURLs(%q) = %v", tc.value, err)
 			}
 		})
 	}

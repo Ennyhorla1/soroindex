@@ -263,6 +263,28 @@ func TestNetworkByName(t *testing.T) {
 		})
 	}
 }
+func TestValidateRPCURL(t *testing.T) {
+	tests := []struct {
+		url      string
+		allow    bool
+		wantFail bool
+	}{{"https://host.com", false, false}, {"http://localhost", false, false}, {"http://host.com", false, true}, {"http://host.com", true, false}}
+	for _, tt := range tests {
+		err := ValidateRPCURL(tt.url, tt.allow)
+		if (err != nil) != tt.wantFail {
+			t.Errorf("ValidateRPCURL(%q, %v) error = %v, wantFail %v", tt.url, tt.allow, err, tt.wantFail)
+		}
+	}
+}
+
+func TestRedactURL(t *testing.T) {
+	url := "http://user:pass@host.com/path?key=secret"
+	got := RedactURL(url)
+	want := "http://redacted:redacted@host.com/path?redacted"
+	if got != want {
+		t.Errorf("RedactURL() = %q, want %q", got, want)
+	}
+}
 
 func TestNetworkNamesAreTheNetworksNetworkByNameAccepts(t *testing.T) {
 	names := NetworkNames()
@@ -294,7 +316,7 @@ func TestInvalidValuesAreMarkedWithoutChangingTheMessage(t *testing.T) {
 			return ApplyEnv(fs, func(string) (string, bool) { return "soon", true })
 		}},
 		{"a missing RPC URL", func() error { return Common{Network: Mainnet}.RequireRPC() }},
-		{"an unparseable RPC URL", func() error { return ValidateRPCURL("http://[::1") }},
+		{"an unparseable RPC URL", func() error { return ValidateRPCURL("http://[::1", false) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -152,7 +152,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 			return fail(stderr, jsonMode, "sync", fmt.Errorf("getNetwork: %w", err))
 		}
 		if n.Passphrase != cfg.Network.Passphrase {
-			return fail(stderr, jsonMode, "sync", clierr.Newf("network_mismatch", "RPC %s serves %q, not %s", cfg.RPCURL, n.Passphrase, cfg.Network.Name))
+			return fail(stderr, jsonMode, "sync", clierr.Newf("network_mismatch", "RPC %s serves %q, not %s", cfg.RedactedRPCURL(), n.Passphrase, cfg.Network.Name))
 		}
 		client = c
 	}
@@ -194,7 +194,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	if client != nil {
 		ix.RPC = client
 		if *seed != "" {
-			if err := st.SetState(ctx, store.KeyRPCURL, cfg.RPCURL); err != nil {
+			if err := st.SetState(ctx, store.KeyRPCURL, cfg.RedactedRPCURL()); err != nil {
 				return fail(stderr, jsonMode, "sync", err)
 			}
 			if err := st.SetState(ctx, store.KeyLimits, limitsJSON); err != nil {
@@ -220,7 +220,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 			RetryWasmFetches: ix.RetryWasmFetches, Prefetch: ix.PrefetchBatch, Log: log,
 			StartLedger: uint32(*start), StopLedger: uint32(*stop), StrictStop: *until > 0, Follow: *follow, Interval: *interval} // #nosec G115 -- checked above
 		loop.Apply = func(ctx context.Context, tx *store.Tx, facts ingest.ContractFacts) error {
-			if err := tx.SetState(ctx, store.KeyRPCURL, cfg.RPCURL); err != nil {
+			if err := tx.SetState(ctx, store.KeyRPCURL, cfg.RedactedRPCURL()); err != nil {
 				return err
 			}
 			if err := tx.SetState(ctx, store.KeyLimits, limitsJSON); err != nil {
