@@ -62,11 +62,29 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if name == "--version" {
 		return commands["version"].run(nil, stdout, stderr)
 	}
-	if name == "-h" || name == "--help" || name == "help" {
+	if name == "-h" || name == "--help" {
 		if _, err := io.WriteString(stdout, usage()); err != nil {
 			return exitError
 		}
 		return exitOK
+	}
+	if name == "help" {
+		// "help" with no argument: print the command list.
+		if len(args) == 1 {
+			if _, err := io.WriteString(stdout, usage()); err != nil {
+				return exitError
+			}
+			return exitOK
+		}
+		// "help <command>": delegate to that command's -h flag.
+		sub := args[1]
+		cmd, ok := commands[sub]
+		if !ok {
+			err := clierr.Newf("bad_request", "unknown command %q", sub)
+			errorf(stderr, "sep47idx help: %v\n", err)
+			return exitError
+		}
+		return cmd.run([]string{"-h"}, stdout, stderr)
 	}
 	cmd, ok := commands[name]
 	if !ok {

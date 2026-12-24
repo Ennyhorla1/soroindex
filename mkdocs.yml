@@ -76,6 +76,12 @@ nav:
   - Adoption report: adoption.md
   - Prior art: prior-art.md
   - Glossary: glossary.md
+  - Troubleshooting: troubleshooting.md
+  - Dependency review: dependency-review.md
+  - Threshold calibration: threshold-calibration.md
+  - Sync benchmark: sync-benchmark.md
+  - Release readiness: release-readiness.md
+  - Stage I checkpoint: stage-i-checkpoint.md
   - Contributing: contributing.md
   - Stellar Wave:
       - Application: wave/APPLICATION.md
