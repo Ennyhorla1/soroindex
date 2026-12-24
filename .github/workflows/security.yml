@@ -46,6 +46,30 @@ jobs:
       # including vulnerable code that is not reachable from the application.
       - name: Review dependency vulnerabilities
         run: govulncheck -C cmd/sep47idx -scan=module -show=verbose
+actionlint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Pinned via commit SHA.
+      - uses: reviewdog/action-actionlint@50b75b9513baa71e6a1899a1ebaa9ac9851cf16c # v1.66.0
+
+  zizmor:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Pinned via commit SHA.
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          min-severity: high
 
   # Malware scan of every file in the pull request's tree, binary fixtures
   # included (testdata/wasm). ClamAV's package mirrors and signature CDN

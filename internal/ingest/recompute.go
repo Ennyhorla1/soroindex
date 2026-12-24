@@ -54,6 +54,7 @@ func (ix *Indexer) Recompute(ctx context.Context, refetch bool) (RecomputeStats,
 		seen := map[string]bool{}
 
 		// Find Wasm that lack a match row for the current ruleset version.
+// Or match rows where the rule file threshold has changed (implicitly recomputed by re-evaluation).
 		// A rule file's partial_threshold (#246) is part of the file, so a
 		// changed threshold changes its SHA-256 and staleByHashChange below
 		// finds the rows it affects.
@@ -234,8 +235,8 @@ SELECT w.hash, w.has_spec, w.functions_json, w.parse_status
 FROM wasm w
 JOIN interface_matches im ON im.wasm_hash = w.hash AND im.sep = ?
 WHERE im.ruleset_version = ?
-  AND (im.rule_file_sha256 != ? OR im.rule_file_sha256 = 'unknown')
-ORDER BY w.hash`, sep, rulesetVersion, currentSHA256)
+  AND (im.rule_file_sha256 != ? OR im.rule_file_sha256 = 'unknown' OR im.effective_threshold != (SELECT partial_threshold FROM rule_files WHERE sep = ?)) 
+ORDER BY w.hash`, sep, rulesetVersion, currentSHA256, sep)
 	if err != nil {
 		return nil, fmt.Errorf("stale by hash change: %w", err)
 	}
