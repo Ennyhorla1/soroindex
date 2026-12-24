@@ -65,10 +65,12 @@ func TestEveryCommandRejectsAnUnknownFlagAsJSON(t *testing.T) {
 // without one, so a new command cannot skip the check.
 func failuresPastFlags(t *testing.T) map[string][][]string {
 	missingWasm := filepath.Join(t.TempDir(), "missing.wasm")
+	missingConfig := filepath.Join(t.TempDir(), "missing.json")
 	return map[string][][]string{
 		"backup":      {{"--json"}},
 		"check":       {{"--sample", "0", "--json"}},
 		"completion":  {{"--json"}, {"powershell", "--json"}},
+		"config":      {{"--json"}, {"check", "--json"}, {"check", missingConfig, "--json"}},
 		"contract":    {{"not-a-contract", "--json"}},
 		"diff":        {{"--json"}},
 		"doctor":      {{"extra", "--json"}},

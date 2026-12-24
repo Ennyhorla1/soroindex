@@ -16,7 +16,12 @@ import (
 )
 
 func init() {
-	commands["config"] = command{summary: "validate a config file without running (config check FILE)", run: runConfig}
+	commands["config"] = command{
+		summary:   "validate a config file without running (config check FILE)",
+		run:       runConfig,
+		files:     true,
+		argValues: func() []string { return []string{"check"} },
+	}
 }
 
 // redacted replaces every secret in output.
@@ -81,40 +86,40 @@ type syncConf struct {
 	VerifyURL   string `json:"verify_url,omitempty"`
 }
 
+// configUsage heads `config -h`; the flags follow it.
 const configUsage = `Usage of config:
-  check [--for serve|sync] [--json] FILE
+  sep47idx config check [--for serve|sync] [--json] FILE
     	validate FILE as serve or sync would and print the effective settings
 `
 
-// runConfig dispatches `sep47idx config <subcommand>`; check is the only one.
+// runConfig implements `sep47idx config check [--for serve|sync] [--json]
+// FILE`: it parses and validates a config file exactly as the chosen command
+// does at startup (same flags, same resolvers), then prints the effective
+// settings. It opens no database and makes no network request. check is the
+// only subcommand. Its flags are one flag set built with newFlagSet, like
+// every command's, so -h, completion and docs/cli.md see them, and every
+// failure goes through fail so --json is honoured.
 func runConfig(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "-help" || args[0] == "--help") {
-		if _, err := io.WriteString(stderr, configUsage); err != nil {
-			return exitError
-		}
-		return exitOK
-	}
-	if len(args) == 0 || args[0] != "check" {
-		errorf(stderr, "usage: sep47idx config check [--for serve|sync] [--json] FILE\n")
-		return exitError
-	}
-	return runConfigCheck(args[1:], stdout, stderr)
-}
-
-// runConfigCheck parses and validates a config file exactly as the chosen
-// command does at startup (same flags, same resolvers), then prints the
-// effective settings. It opens no database and makes no network request.
-func runConfigCheck(args []string, stdout, stderr io.Writer) int {
 	jsonMode := jsonRequested(args)
-	fs := newFlagSet("config check", stderr, jsonMode)
+	fs := newFlagSet("config", stderr, jsonMode)
 	target := fs.String("for", "serve", "command whose flags the file is checked against: serve or sync")
 	fs.Bool("json", false, "print JSON")
-	var file string
+	fs.Usage = func() {
+		_, _ = io.WriteString(fs.Output(), configUsage) // usage output is best effort, as flag's own is
+		fs.PrintDefaults()
+	}
+	var sub, file string
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		sub, args = args[0], args[1:]
+	}
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		file, args = args[0], args[1:]
 	}
 	if err := parse(fs, args); err != nil {
-		return readExit("config check", err, stderr, jsonMode)
+		return readExit("config", err, stderr, jsonMode)
+	}
+	if sub != "check" {
+		return fail(stderr, jsonMode, "config", clierr.Newf("bad_request", "usage: sep47idx config check [--for serve|sync] [--json] FILE"))
 	}
 	if file == "" && fs.NArg() == 1 {
 		file = fs.Arg(0)
