@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add the merge gate (`.github/workflows/merge-gate.yml`, `scripts/mergegate`).
+  It posts an `auto-merge` status on open pull requests and merges one with a
+  merge commit once every check passed and an approver in
+  `.github/merge-gate.json` approved: a review on the head commit, or a bare
+  `/approve` written after the head commit and its first check run. Changes to
+  `.github/` or the gate are never merged automatically. No
+  `pull_request_target`. CI gains `merge-gate-self-test`, and `security` gains
+  `malware-scan` (ClamAV, with a retrying install and signature download).
+  See MAINTAINING.md, "Merge gate".
 - Add `sep47idx completion bash|zsh|fish`. The script is built from the
   command table and each command's own flag set, completes every command and
   flag plus the values of `--network`, `--tier` and `--kind`, and is tested by
