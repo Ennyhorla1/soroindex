@@ -1,0 +1,17 @@
+{
+  "approvers": ["ciscokwiz"],
+  "required_checks": [
+    "lint",
+    "test",
+    "build",
+    "fuzz-smoke",
+    "vulnerability-check",
+    "dependency-review",
+    "malware-scan",
+    "merge-gate-self-test"
+  ],
+  "advisory_checks": ["test-macos"],
+  "ignored_checks": ["gate"],
+  "protected_paths": [".github/", "scripts/mergegate/"],
+  "trusted_app": "github-actions"
+}

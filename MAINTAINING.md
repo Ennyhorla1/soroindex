@@ -189,6 +189,45 @@ Record blockers and ownership. Keep security reports private through the route
 in SECURITY.md. Merge only after review and required CI checks; acknowledge
 when a review will take longer than expected.
 
+### Merge gate
+
+`.github/workflows/merge-gate.yml` posts an `auto-merge` commit status on every
+open pull request and merges one, with a merge commit, when both hold:
+
+- **Every check passed.** Each check in `required_checks` of
+  `.github/merge-gate.json` ran on the head commit as a GitHub Actions check run
+  and succeeded, and no other check run failed, was cancelled or is still
+  running. Checks in `advisory_checks` run but never block, whatever their
+  result: `test-macos` is one, because the hosted macOS runners are often not
+  available and the job is cancelled with no steps run.
+- **An approver approved.** Either an approving review on the head commit from a
+  login in `approvers`, or a comment whose whole body is `/approve` from one of
+  them, written after the head commit's committer date **and** after the first
+  check run on that commit started. The committer date can be backdated by
+  whoever pushed; the check-run time is GitHub's, so an approval written before
+  the newest code was tested never counts. A new push needs a new `/approve`.
+
+A pull request that changes `.github/` or `scripts/mergegate/` gets the same
+checks and a success status once approved, but the gate never merges it: merge
+it by hand. Drafts and pull requests with conflicts wait.
+
+The gate runs from the default branch only (`workflow_run`, `issue_comment`,
+a 20-minute `schedule`, `workflow_dispatch`); there is no `pull_request_target`.
+Its rules are `scripts/mergegate/gate.go`, tested by the `merge-gate-self-test`
+job. To see what it would do without changing anything:
+
+```
+GH_TOKEN=$(gh auth token) go run ./scripts/mergegate -all -dry-run -repo Soroban-CII/soroindex
+```
+
+GitHub's own rules still apply. If branch protection requires an approving
+review, a `/approve` comment alone cannot merge: GitHub refuses and the gate
+sets `auto-merge` to `error` with GitHub's reason. Either approve with a review,
+or set required approvals to 0 and make `auto-merge` a required check, so the
+gate's status carries the approval. Merges made with `GITHUB_TOKEN` do not start
+the push workflows on `main`; add a `MERGE_GATE_TOKEN` secret (a GitHub App or
+fine-grained token with contents, pull requests and statuses write) to fix that.
+
 ## Monthly
 
 1. Read the current SEP-41 and SEP-47 texts in `stellar/stellar-protocol`
@@ -245,6 +284,11 @@ See CONTRIBUTING.md for pinned tooling/checks and docs/cli.md for command flags.
 If a patch raises the language floor or changes public API/schema semantics,
 record the reason and obtain the required operator review before implementation.
 
+## At each release
+
+- Update the supported-versions table in `SECURITY.md`: mark the new release line as
+  supported and demote any lines that are no longer supported.
+
 ## Each Stellar Wave
 
 - Refill the backlog only with demonstrable remaining work. Review
@@ -262,6 +306,75 @@ record the reason and obtain the required operator review before implementation.
 and never pad the backlog. Close only for a substantive documented resolution
 under the contribution process. Ask: would this be worth doing if nobody were
 watching the repository?
+
+## Cutting a release
+
+The release workflow (`.github/workflows/release.yml`) builds and publishes a
+tagged release. Follow these steps in order.
+
+### 1. Prerequisites
+
+- **Package write access.** The workflow pushes an image to
+  `ghcr.io/<owner>/soroindex`. Before tagging, confirm that the bot or
+  identity that runs CI has `write` access to the GHCR package. Go to the
+  package settings on GitHub (`Packages → soroindex → Package settings →
+  Manage Actions access`) and add the repository with `Write` role. Without
+  this the `ghcr-preflight` job fails fast before any archives are built.
+- **A clean main branch.** All tests pass on `main`. The CHANGELOG has an
+  entry for the new version under `## [Unreleased]`; rename it to
+  `## [vN.N.N] - YYYY-MM-DD` and merge that commit before tagging.
+
+### 2. Tag and push
+
+```sh
+git tag -a vN.N.N -m "Release vN.N.N"
+git push origin vN.N.N
+```
+
+Pushing the tag triggers the workflow automatically. The two parallel build
+jobs (`build-a`, `build-b`) run on fresh runners and must produce
+byte-for-byte identical archives; the `reproducible` job fails and prints
+differing files if they diverge.
+
+### 3. Review and publish the draft release
+
+After the workflow succeeds, GitHub creates a **draft** release with the
+archives attached. Open `Releases → Draft` and:
+
+1. Review the auto-generated release notes. Edit them to match the CHANGELOG
+   entry. Remove noise (dependency bumps, internal refactors) unless they
+   affect users.
+2. Verify that the `SHA256SUMS` file lists all four archives and that the
+   checksums match a local `sha256sum` run against the downloaded archives.
+3. Click **Publish release**. The release becomes public only after this step.
+
+### 4. Push the multi-arch container image
+
+Publishing the release does **not** automatically push the image. To push:
+
+1. Go to `Actions → release → Run workflow`.
+2. Enter the tag (e.g. `v0.1.0`) and tick **Publish**.
+3. Click **Run workflow**.
+
+The workflow builds `linux/amd64` and `linux/arm64`, smoke-tests each
+platform, then pushes a multi-arch index to GHCR. The index digest is
+recorded in the job summary and the `image-digest` artifact. If you want to
+build and test without publishing, leave **Publish** unticked.
+
+### 5. Make the GHCR package public (first release only)
+
+After the first push, the package is private by default. Go to
+`Packages → soroindex → Package settings → Change visibility` and set it to
+**Public**. Subsequent releases inherit this setting.
+
+### 6. Verify
+
+```sh
+docker pull ghcr.io/<owner>/soroindex:vN.N.N
+docker run --rm ghcr.io/<owner>/soroindex:vN.N.N version
+```
+
+The `version` command should print the tagged version and the Go build info.
 
 ## Fixed maintenance report
 

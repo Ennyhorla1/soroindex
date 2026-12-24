@@ -6,6 +6,12 @@
 # would fail. text=auto leaves binary files (testdata/wasm) alone.
 * text=auto eol=lf
 
+# Wasm fixtures are binary; show them as binary diffs instead of unreadable text.
+testdata/wasm/*.wasm binary
+
+# Report CSVs are machine-generated; collapse them in GitHub language stats.
+report/*.csv linguist-generated=true
+
 # Keep these files with LF line endings so Go tests comparing JSON output pass
 # on Windows (core.autocrlf=true would otherwise convert them to CRLF).
 testdata/vectors/*.json text eol=lf

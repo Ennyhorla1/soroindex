@@ -1,0 +1,10 @@
+{
+  "contracts": 200,
+  "implements": 200,
+  "implements_and": 200,
+  "implements_any": 200,
+  "inferred": 200,
+  "contract": 200,
+  "history": 200,
+  "wasm": 200
+}

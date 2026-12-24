@@ -9,6 +9,8 @@ validate a seed CSV against the RPC without writing to the database
 .SH OPTIONS
 .nf
 Usage of seed:
+  -allow-insecure-http
+        allow plain http:// RPC URLs for non-loopback hosts (env SEP47IDX_ALLOW_INSECURE_HTTP)
   -check string
         CSV file to validate against the RPC (required)
   -config string
@@ -27,6 +29,6 @@ Usage of seed:
         value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
   -rpc-timeout duration
         timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
-  -rpc-url string
-        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -rpc-url value
+        Stellar RPC URL; repeat the flag or comma-separate URLs (env SEP47IDX_RPC_URL) to add failover providers, tried in the order given (testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
 .fi

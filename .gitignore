@@ -27,6 +27,9 @@ application_default_credentials.json
 
 # Docs site build
 /site/
+
+# make rules-check virtualenv (used when pipx is missing)
+/build/
 /.venv/
 __pycache__/
 

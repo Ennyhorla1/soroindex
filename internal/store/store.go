@@ -82,6 +82,9 @@ type Options struct {
 	Passphrase string
 	// ReadOnly opens with mode=ro and applies no migrations; the API uses it.
 	ReadOnly bool
+	// Pragmas tunes SQLite (cache, mmap, busy timeout, WAL checkpoint). Zero
+	// fields take DefaultPragmas. Invalid values fail Open before any I/O.
+	Pragmas Pragmas
 }
 
 type migration struct {
@@ -141,9 +144,12 @@ func Open(ctx context.Context, dbPath string, o Options) (*Store, error) {
 	if o.Passphrase == "" {
 		return nil, errors.New("store: network passphrase is required")
 	}
+	if err := o.Pragmas.Validate(); err != nil {
+		return nil, err
+	}
 	q := url.Values{}
 	q.Add("_pragma", "foreign_keys(1)")
-	q.Add("_pragma", "busy_timeout(10000)")
+	o.Pragmas.addPragmas(q, o.ReadOnly)
 	if o.ReadOnly {
 		q.Set("mode", "ro")
 	} else {

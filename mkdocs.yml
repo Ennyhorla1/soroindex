@@ -46,10 +46,11 @@ markdown_extensions:
 
 nav:
   - Introduction: index.md
+  - FAQ: faq.md
   - Trust tiers: trust-tiers.md
   - Tutorial: tutorial_sep41.md
   - Cookbook: cookbook.md
-  - API reference: api_deprecation.md
+  - "/v1 Compatibility and Deprecation Policy": api_deprecation.md
   - How it works: how-it-works.md
   - Threat model: threat-model.md
   - Architecture: architecture.md
@@ -74,7 +75,15 @@ nav:
   - Query plans: query-plans.md
   - Adoption report: adoption.md
   - Prior art: prior-art.md
+  - Glossary: glossary.md
+  - Troubleshooting: troubleshooting.md
+  - Dependency review: dependency-review.md
+  - Threshold calibration: threshold-calibration.md
+  - Sync benchmark: sync-benchmark.md
+  - Release readiness: release-readiness.md
+  - Stage I checkpoint: stage-i-checkpoint.md
   - Contributing: contributing.md
+  - Changelog: changelog.md
   - Stellar Wave:
       - Application: wave/APPLICATION.md
       - Demo script: wave/DEMO.md

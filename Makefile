@@ -11,8 +11,8 @@ LDFLAGS   := -s -w -X main.version=$(VERSION)
 
 export CGO_ENABLED := 0
 
-.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs man cli-docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update clean
-.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update kill-resume clean
+.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs docs-serve man cli-docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m loadtest bench-budget bench-budget-update vuln clean
+.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m loadtest bench-budget bench-budget-update kill-resume clean
 
 all: lint test build
 
@@ -64,6 +64,12 @@ bench:
 bench-10m:
 	SEP47IDX_BENCH_HASHES=1000000 SEP47IDX_BENCH_CONTRACTS=1000000 $(GO) test ./internal/store $(BENCH)
 
+## loadtest: replay a request mix against `sep47idx serve` on the 1M-claim
+## fixture and print p50/p95/p99 per route (docs/query-benchmark.md); set
+## LOADTEST_ARGS="-duration 60s -concurrency 16" and LOADTEST_HARDWARE to record a run
+loadtest:
+	bash scripts/loadtest/run.sh
+
 ## bench-budget: run the pkg/sepmeta allocation benchmarks over every golden
 ## fixture and fail if any allocs/op or B/op exceeds its committed budget
 ## bench-budget-update: rewrite the budgets from a fresh run (say why in the commit)
@@ -99,6 +105,10 @@ man:
 cli-docs:
 	$(GO) test ./cmd/sep47idx -run '^TestCLIDocsMatchTheBinary$$' -count=1 -update
 
+## docs-serve: live-preview the docs site on http://127.0.0.1:8000 (needs docs/requirements.txt)
+docs-serve:
+	pip install -q -r docs/requirements.txt && mkdocs serve
+
 ## error-catalog: regenerate docs/errors.md from internal/clierr
 error-catalog:
 	./scripts/gen-error-catalog.sh
@@ -114,9 +124,22 @@ api-reference:
 	$(GO) run ./scripts/apiref
 
 ## rules-check: validate every rules/sep-*.json and rules/history/*.json against rules/schema.json
+## Uses pipx when installed; otherwise a virtualenv in build/rules-venv (needs only python3).
 CHECK_JSONSCHEMA_VERSION ?= 0.38.2
+RULES_VENV := build/rules-venv
+RULES_FILES := rules/sep-*.json rules/history/*.json
 rules-check:
-	pipx run --spec check-jsonschema==$(CHECK_JSONSCHEMA_VERSION) check-jsonschema --schemafile rules/schema.json rules/sep-*.json rules/history/*.json
+	@if command -v pipx >/dev/null 2>&1; then \
+		pipx run --spec check-jsonschema==$(CHECK_JSONSCHEMA_VERSION) check-jsonschema --schemafile rules/schema.json $(RULES_FILES); \
+	else \
+		command -v python3 >/dev/null 2>&1 || { echo "rules-check: neither pipx nor python3 is installed; install python3 (3.9 or newer) and run make rules-check again" >&2; exit 1; }; \
+		if [ ! -x $(RULES_VENV)/bin/check-jsonschema ] || [ "$$($(RULES_VENV)/bin/pip show check-jsonschema 2>/dev/null | sed -n 's/^Version: //p')" != "$(CHECK_JSONSCHEMA_VERSION)" ]; then \
+			echo "rules-check: pipx not found, creating $(RULES_VENV) with check-jsonschema==$(CHECK_JSONSCHEMA_VERSION)"; \
+			python3 -m venv $(RULES_VENV) || { echo "rules-check: python3 -m venv failed; on Debian or Ubuntu install the python3-venv package" >&2; exit 1; }; \
+			$(RULES_VENV)/bin/pip install --quiet check-jsonschema==$(CHECK_JSONSCHEMA_VERSION) || { echo "rules-check: could not install check-jsonschema==$(CHECK_JSONSCHEMA_VERSION); check your network or pip index" >&2; exit 1; }; \
+		fi; \
+		$(RULES_VENV)/bin/check-jsonschema --schemafile rules/schema.json $(RULES_FILES); \
+	fi
 
 ## gofmt: fail if go source files are not gofmt'd
 gofmt:
@@ -132,6 +155,12 @@ vet:
 ## tidy-check: fail if go.mod/go.sum are not tidy
 tidy-check:
 	$(GO) mod tidy -diff
+
+## vuln: scan for known vulnerabilities using the same govulncheck version as security.yml
+GOVULNCHECK_VERSION ?= v1.8.0
+vuln:
+	$(GO) install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+	govulncheck ./...
 
 clean:
 	rm -f $(BINARY) $(SEPMETA_BENCH_OUT)

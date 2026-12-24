@@ -122,8 +122,12 @@ func (ix *Indexer) ApplyLedger(ctx context.Context, tx *store.Tx, f ContractFact
 				if _, err := ix.ApplyContract(ctx, tx, row, f.Ledger); err != nil {
 					return err
 				}
+				ix.trackInstanceHash(row.ID)
 			}
 		}
+	}
+	if err := ix.applyLoneTTLs(ctx, tx, f); err != nil {
+		return err
 	}
 	return nil
 }

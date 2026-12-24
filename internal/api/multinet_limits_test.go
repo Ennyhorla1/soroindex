@@ -116,6 +116,9 @@ func TestMetricsCarryBoundedNetworkLabel(t *testing.T) {
 	samples, _ := parseExposition(t, serve(t, s, MetricsPath).Body.String())
 	counts := map[string]float64{}
 	for _, sm := range samples {
+		if sm.name == "soroindex_open_streams" {
+			continue // a process-wide gauge: the stream caps are not per network
+		}
 		network, ok := sm.labels["network"]
 		if !ok {
 			t.Fatalf("%s has no network label: %v", sm.name, sm.labels)

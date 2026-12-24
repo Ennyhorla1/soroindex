@@ -10,13 +10,17 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/Soroban-CII/soroindex/internal/config"
 	"github.com/Soroban-CII/soroindex/internal/match"
 	"github.com/Soroban-CII/soroindex/internal/rpc"
 	"github.com/Soroban-CII/soroindex/internal/store"
+	"github.com/Soroban-CII/soroindex/pkg/sepmeta"
 	"github.com/Soroban-CII/soroindex/report"
 	"github.com/Soroban-CII/soroindex/rules"
 )
@@ -49,6 +53,11 @@ type Options struct {
 	NetworkRateLimits  map[string]int
 	Rulesets           map[int]string
 	CORSAllowedOrigins []string
+	// CacheMaxAge is the max-age sent with index reads. Zero uses
+	// DefaultCacheMaxAge; a negative value sends no-cache so every cache
+	// revalidates. It should track the sync poll interval, because the index
+	// cannot change faster than that.
+	CacheMaxAge time.Duration
 	// Metrics serves request counts and latency histograms at /metrics.
 	// It is off by default: the path is not part of the fixed /v1 surface.
 	Metrics bool
@@ -58,6 +67,11 @@ type Options struct {
 	// (phase0.ReadHistory). nil uses report.FS, the report committed with
 	// this build, so the history a server reports is the one it shipped.
 	ReportFS fs.FS
+	// MaxStreams caps the open GET /v1/events/upgrades streams in the whole
+	// process and MaxStreamsPerIP caps them per peer IP; a request over a cap
+	// gets 429 rate_limited. 0 turns a cap off.
+	MaxStreams      int
+	MaxStreamsPerIP int
 }
 
 // Server is an HTTP handler with bounded request contexts.
@@ -69,6 +83,18 @@ type Server struct {
 	limiter  *ipLimiter
 	backends map[string]Backend
 	metrics  metrics
+	streams  streamSet
+	// closing is closed by CloseStreams; open streams end when they see it.
+	closing      chan struct{}
+	closeStreams sync.Once
+}
+
+// CloseStreams ends every open upgrade stream and makes new ones end at once.
+// The serve command calls it when the HTTP server starts shutting down, since
+// http.Server.Shutdown waits for handlers and a stream never returns by
+// itself. It is safe to call more than once.
+func (s *Server) CloseStreams() {
+	s.closeStreams.Do(func() { close(s.closing) })
 }
 
 type backendKey struct{}
@@ -89,11 +115,14 @@ func backendFrom(ctx context.Context) Backend {
 
 // New refuses writable stores so serving cannot migrate or modify the index.
 func New(o Options) (*Server, error) {
+	if o.MaxStreams < 0 || o.MaxStreamsPerIP < 0 {
+		return nil, errors.New("api: stream caps must not be negative")
+	}
 	if o.RateLimit < 0 {
 		return nil, errors.New("api: rate-limit must not be negative")
 	}
 	for _, origin := range o.CORSAllowedOrigins {
-		if err := validateCORSOrigin(origin); err != nil {
+		if err := ValidateCORSOrigin(origin); err != nil {
 			return nil, err
 		}
 	}
@@ -139,23 +168,51 @@ func New(o Options) (*Server, error) {
 		return nil, err
 	}
 	limiter := newIPLimiter()
-	s := &Server{options: o, versions: versions, rules: loaded, mux: http.NewServeMux(), backends: o.Networks, limiter: limiter}
-	s.mux.HandleFunc("GET /v1/health", s.health)
-	s.mux.HandleFunc("GET /v1/contracts", s.contracts)
-	s.mux.HandleFunc("GET /contracts", s.contracts)
-	s.mux.HandleFunc("GET /v1/contracts/{id}", s.contract)
-	s.mux.HandleFunc("GET /v1/contracts/{id}/history", s.history)
-	s.mux.HandleFunc("GET /v1/wasm/{hash}", s.wasm)
-	s.mux.HandleFunc("GET /v1/seps", s.seps)
-	s.mux.HandleFunc("GET /v1/stats", s.stats)
-	s.mux.HandleFunc("GET /v1/stats/toolchains", s.toolchains)
-	s.mux.HandleFunc("GET /v1/stats/history", s.statsHistory)
-	s.mux.HandleFunc("GET /v1/rules", s.rulesets)
-	s.mux.HandleFunc("GET /v1/events/upgrades", s.upgradesSSE)
+	s := &Server{options: o, versions: versions, rules: loaded, mux: http.NewServeMux(), backends: o.Networks, limiter: limiter, closing: make(chan struct{})}
+	for _, rt := range s.routes() {
+		s.mux.HandleFunc(rt.pattern, rt.handler)
+	}
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "endpoint not found")
 	})
 	return s, nil
+}
+
+// Query parameters each endpoint accepts, besides network, which dispatch
+// removes before any handler runs. The handlers pass these lists to
+// parseQuery, and the routes table below repeats them, so the OpenAPI drift
+// test compares what the server really accepts with docs/openapi.yaml.
+var (
+	contractsQuery = []string{"ids", "implements", "implements_any", "tier", "kind", "archived", "exec_ref_owner", "limit", "cursor", "expiring_before", "sac_asset", "matched_version"}
+	pageQuery      = []string{"limit", "cursor"}
+	upgradesQuery  = []string{"since", "contract", "sep"}
+)
+
+// route is one registered endpoint and the query parameters it accepts.
+type route struct {
+	pattern string
+	query   []string
+	handler http.HandlerFunc
+}
+
+// routes lists every endpoint the server registers. NewServer registers
+// from this table, so it cannot differ from the routes that answer.
+func (s *Server) routes() []route {
+	return []route{
+		{"GET /v1/health", nil, s.health},
+		{"GET /v1/networks", nil, s.networks},
+		{"GET /v1/contracts", contractsQuery, s.contracts},
+		{"GET /contracts", contractsQuery, s.contracts},
+		{"GET /v1/contracts/{id}", nil, s.contract},
+		{"GET /v1/contracts/{id}/history", pageQuery, s.history},
+		{"GET /v1/wasm/{hash}", pageQuery, s.wasm},
+		{"GET /v1/seps", pageQuery, s.seps},
+		{"GET /v1/stats", nil, s.stats},
+		{"GET /v1/stats/toolchains", nil, s.toolchains},
+		{"GET /v1/stats/history", nil, s.statsHistory},
+		{"GET /v1/rules", nil, s.rulesets},
+		{"GET /v1/events/upgrades", upgradesQuery, s.upgradesSSE},
+	}
 }
 
 func validateBackend(name string, b Backend) error {
@@ -177,6 +234,9 @@ func validateBackend(name string, b Backend) error {
 // returns the matched route pattern and the network served, each "" when the
 // request was answered before it was known.
 func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) (string, string) {
+	// Everything is uncacheable unless a handler's policy says otherwise:
+	// errors, health, the stream and unknown paths must never be stored.
+	w.Header().Set("Cache-Control", cacheNoStore)
 	corsAllowed := s.setCORSHeaders(w, r)
 	if r.Method == http.MethodOptions {
 		if len(s.options.CORSAllowedOrigins) > 0 {
@@ -200,6 +260,26 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) (string, strin
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid query")
 		return "", ""
+	}
+	if r.URL.Path == "/v1/networks" {
+		// Network discovery spans every backend, so it takes no network
+		// parameter and must work before a client knows any network name.
+		// No network is chosen, so it is limited by --rate-limit in a
+		// window of its own (scope "", which no network name can be) and
+		// reported under no network.
+		if r.URL.RawQuery != "" {
+			writeError(w, http.StatusBadRequest, "bad_request", "networks takes no query parameters")
+			return "", ""
+		}
+		if allowed, _, _ := s.limiter.allowN("", r.RemoteAddr, s.options.RateLimit, 1, time.Now()); !allowed {
+			w.Header().Set("Retry-After", "60")
+			writeError(w, http.StatusTooManyRequests, "rate_limited", "request limit exceeded")
+			return "", ""
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		s.mux.ServeHTTP(w, r.WithContext(ctx))
+		return r.Pattern, ""
 	}
 	network := ""
 	if values, ok := q["network"]; ok {
@@ -265,7 +345,9 @@ func (s *Server) setCORSHeaders(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-func validateCORSOrigin(origin string) error {
+// ValidateCORSOrigin reports whether origin is an http(s) origin New accepts.
+// It is exported so `config check` rejects what startup would.
+func ValidateCORSOrigin(origin string) error {
 	u, err := url.Parse(origin)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
 		u.Hostname() == "" || strings.TrimSpace(origin) != origin || u.User != nil ||
@@ -309,6 +391,7 @@ type healthResponse struct {
 	// null before the first sync batch records one. Added for issue #80;
 	// the fields above keep their meaning.
 	LastProtocol *uint32 `json:"last_protocol"`
+	Stalled      *bool   `json:"stalled,omitempty"`
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
@@ -348,6 +431,14 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		status = "initializing"
 	}
 	resp := healthResponse{Status: status, Network: b.Network, LastLedger: uint32(last), LatestLedger: latest.Sequence, Lag: latest.Sequence - uint32(last)} // #nosec G115 -- parsed with 32-bit bound
+	if last > 0 && latest.Sequence > uint32(last) {
+		if tCommit, err := b.Store.LastCommitTime(r.Context()); err == nil && tCommit > 0 {
+			if time.Since(time.Unix(tCommit, 0)) > 2*time.Minute {
+				stalled := true
+				resp.Stalled = &stalled
+			}
+		}
+	}
 	proto, ok, err := b.Store.LastProtocol(r.Context())
 	if err != nil {
 		writeError(w, 500, "internal", "cannot read sync progress")
@@ -355,6 +446,52 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	}
 	if ok {
 		resp.LastProtocol = &proto
+	}
+	writeJSON(w, 200, resp)
+}
+
+// networkInfo describes one network a server serves.
+type networkInfo struct {
+	Network       string `json:"network"`
+	Passphrase    string `json:"passphrase"`
+	LastLedger    uint32 `json:"last_ledger"`
+	ParserVersion string `json:"parser_version"`
+}
+
+type networksResponse struct {
+	Networks []networkInfo `json:"networks"`
+}
+
+// networks lists every served network with its passphrase, the last ledger
+// its index has synced (0 before the first batch) and the parser version.
+// It reads only the stores, never the RPC, so it stays up when a node is down.
+func (s *Server) networks(w http.ResponseWriter, r *http.Request) {
+	names := make([]string, 0, len(s.backends))
+	for name := range s.backends {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	resp := networksResponse{Networks: make([]networkInfo, 0, len(names))}
+	for _, name := range names {
+		n, err := config.NetworkByName(name)
+		if err != nil {
+			writeError(w, 500, "internal", "unknown network configured")
+			return
+		}
+		state, err := s.backends[name].Store.State(r.Context(), store.KeyLastLedger)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			writeError(w, 500, "internal", "cannot read sync progress")
+			return
+		}
+		var last uint64
+		if state != "" {
+			last, err = strconv.ParseUint(state, 10, 32)
+			if err != nil {
+				writeError(w, 500, "internal", "invalid sync progress")
+				return
+			}
+		}
+		resp.Networks = append(resp.Networks, networkInfo{Network: name, Passphrase: n.Passphrase, LastLedger: uint32(last), ParserVersion: sepmeta.ParserVersion}) // #nosec G115 -- parsed with 32-bit bound
 	}
 	writeJSON(w, 200, resp)
 }
@@ -402,7 +539,7 @@ func (s *Server) upgradesSSE(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "bad_request", "only GET is supported")
 		return
 	}
-	q, err := parseQuery(r, "since", "contract", "sep")
+	q, err := parseQuery(r, upgradesQuery...)
 	if err != nil {
 		writeError(w, 400, "bad_request", "unknown, repeated or empty query parameter")
 		return
@@ -443,9 +580,17 @@ func (s *Server) upgradesSSE(w http.ResponseWriter, r *http.Request) {
 
 	b := backendFrom(r.Context())
 
+	ip := peerIP(r.RemoteAddr)
+	if !s.streams.acquire(ip, s.options.MaxStreams, s.options.MaxStreamsPerIP) {
+		w.Header().Set("Retry-After", "5")
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many open streams")
+		return
+	}
+	defer s.streams.release(ip)
+
 	// Set SSE headers.
 	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", cacheNoStore)
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no") // Disable nginx buffering.
 
@@ -474,6 +619,8 @@ func (s *Server) upgradesSSE(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-s.closing:
 			return
 		case <-ticker.C:
 			changes, err := b.Store.VersionChangesFiltered(ctx, lastSentLedger, 1000, filter)

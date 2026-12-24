@@ -191,3 +191,127 @@ ships the benchmark, the fixture builder and this record, so the design can be
 reviewed against numbers. Until a design is approved, `/v1/seps` and
 `/v1/stats` should be treated as unsuitable for public traffic on an index
 approaching this size.
+
+## SQLite pragmas on the read path (issue #267)
+
+`BenchmarkContractsMillionClaims` honours `SEP47IDX_SQLITE_CACHE_KIB` and
+`SEP47IDX_SQLITE_MMAP_MIB` for its read-only connection. Measured on
+2026-12-23 on windows/amd64 (Intel i5-6300U, 4 logical CPUs), go1.27.5,
+`-benchtime=100x`, on a machine shared with other builds. Two runs per setting
+(p50 / p95 in ms):
+
+| Setting | cache (KiB) | mmap (MiB) | run 1 | run 2 |
+| --- | --- | --- | --- | --- |
+| A (default) | 2000 | off | 28.1 / 72.7 | 26.1 / 107.5 |
+| B | 65536 | 256 | 27.0 / 96.7 | 26.1 / 80.7 |
+| C | 16384 | off | 27.2 / 50.4 | not completed |
+
+The p50 is the same across settings (26 to 28 ms). The p95 moves by more
+between two runs of one setting than between settings, which marks it as noise.
+No tested setting beat the defaults on this fixture, so the defaults are
+unchanged.
+
+```sh
+go test ./internal/store -run '^$' -bench '^BenchmarkContractsMillionClaims$' -benchtime=100x -count=1 -v
+```
+
+## HTTP load test (23 December 2026)
+
+The sections above time `Store` calls. They leave out HTTP, JSON encoding, the
+request limits and concurrent readers. `scripts/loadtest` measures those: it
+replays a weighted request mix against a running `sep47idx serve` and prints
+p50, p95 and p99 per route. It uses only the standard library.
+
+```text
+make loadtest
+LOADTEST_ARGS="-duration 60s -concurrency 8" LOADTEST_HARDWARE="..." make loadtest
+go run ./scripts/loadtest -list      # routes and default weights
+```
+
+`make loadtest` builds the 1,000,000-claim fixture of `make bench` once (kept at
+`data/loadtest-1m.db`), serves it read-only on 127.0.0.1:18080 and runs the
+generator against it with `scripts/loadtest/targets.json`. Before the timed run
+the generator pages `/v1/contracts` to learn real contract IDs, Wasm hashes and
+cursors, so every request names data that exists. Each worker draws routes from a
+seeded random source: the same `-seed` against the same index sends the same
+requests. Every run prints the date, commit, Go version and the `-hardware` text.
+Exit status is 1 when a request failed or a route's p95 is above its target in
+`targets.json`, and 2 for bad flags or an empty index.
+
+The default mix is 30% `implements=41`, 20% single contracts, 10% each of
+the unfiltered catalog, inferred-tier catalog and `/v1/wasm/{hash}`, 8% history,
+5% each of `implements=41,42` and `implements_any=41,951`, and 1% each of `/v1/seps`
+and `/v1/stats`. It is a guess at a read-heavy public API, not a measured traffic
+profile. Change it with `-mix`.
+
+**Targets.** `targets.json` sets a p95 of 200 ms for every route in the table
+below except `seps` and `stats`. That is the Stage G threshold used above. The
+two aggregate routes have no target: the decision record above found them far
+over 200 ms at 1M claims, and the fix needs a schema change nobody has approved.
+
+**Machine for these runs.** Intel Core i5-6300U (4 CPUs), Windows 11, Go 1.27.5,
+server and generator on the same host, SQLite file on the local disk. Other
+builds were running on the machine throughout, and the fixture file (391,135,232
+bytes) was freshly written, so the OS cache was partly cold. These numbers are
+for this machine at this moment. The 200 ms targets are not met on it. Run the
+test on the hardware you deploy on before drawing a conclusion.
+
+Server under test: `a698254` plus the uncommitted working tree of this change, which
+does not touch any handler or query. Fixture: 1,000,000 claims, 100,000 contracts,
+101,000 Wasm hashes, 111,100 interface matches.
+
+Run 1: default mix, 20 s warm-up, 60 s, concurrency 4.
+
+```text
+$ go run ./scripts/loadtest -url http://127.0.0.1:18080 -duration 60s -warmup 20s -concurrency 4
+date 2026-12-23, commit a698254+uncommitted, go1.27.5 windows/amd64, client 4 CPUs
+server hardware: Intel Core i5-6300U 4 CPUs, Windows 11, shared with other builds
+1m0s at concurrency 4 after 20s warm-up, seed 1; sampled 10000 contracts, 10000 Wasm hashes, 19 cursors
+
+route            weight  requests errors     req/s    p50 ms    p95 ms    p99 ms    max ms
+contracts            10        57      0       0.9      7.13    484.82   1348.07   1541.77
+implements           30       164      0       2.7    174.21   1075.51   1594.36   2465.12
+implements_and        5        17      0       0.3     69.97    867.40    867.40   1144.50
+implements_any        5        21      0       0.3    109.83    363.87    363.87   1096.57
+inferred             10        48      0       0.8    230.03   1104.68   1385.43   1399.35
+contract             20        90      0       1.5     17.24    655.08    877.72   1665.30
+history               8        38      0       0.6     17.42    421.91    848.60    960.51
+wasm                 10        55      0       0.9     20.19    891.00   1347.04   1619.52
+seps                  1         4      4       0.1  15037.59  15039.69  15039.69  15457.22
+stats                 1         2      2       0.0  15007.92  15007.92  15007.92  15603.70
+all                           496      6       8.3     73.91   1096.57  15007.92  15603.70
+```
+
+Every `seps` and `stats` request failed after about 15 s: the API bounds a request
+to 15 s, and these two aggregate every live contract on each call (the decision
+record above measured 4.3 s and 1.35 s p95 at 1M on an Apple M4 with nothing else
+running). All 6 errors are those two routes; no other request failed.
+
+Run 2: the catalog and detail routes only, concurrency 1, 10 s warm-up, 45 s.
+
+```text
+$ go run ./scripts/loadtest -url http://127.0.0.1:18080 -duration 45s -warmup 10s -concurrency 1 -mix contracts=10,implements=30,implements_and=5,implements_any=5,inferred=10,contract=20,history=8,wasm=10
+date 2026-12-23, commit a698254+uncommitted, go1.27.5 windows/amd64, client 4 CPUs
+server hardware: Intel Core i5-6300U 4 CPUs, Windows 11, shared with other builds
+45s at concurrency 1 after 10s warm-up, seed 1; sampled 10000 contracts, 10000 Wasm hashes, 19 cursors
+
+route            weight  requests errors     req/s    p50 ms    p95 ms    p99 ms    max ms
+contracts            10        18      0       0.4     11.15     54.94     54.94    212.30
+implements           30        68      0       1.5     92.78    702.33    907.90   1120.39
+implements_and        5        11      0       0.2     72.44    135.63    135.63    211.94
+implements_any        5         3      0       0.1    181.43    181.43    181.43    205.93
+inferred             10        29      0       0.6    194.83    873.80    883.36   1070.78
+contract             20        38      0       0.8     88.93   1215.53   1263.65   1543.77
+history               8        16      0       0.4     40.97   1493.49   1493.49   2345.99
+wasm                 10        16      0       0.4     19.19    756.88    756.88   1223.34
+all                           199      0       4.4     84.32    995.88   1493.49   2345.99
+```
+
+Read these as an upper bound for a loaded, small machine. The p50 of single-contract
+and Wasm lookups is in the tens of milliseconds, but p95 and p99 are one to two
+orders of magnitude higher, although the `Store` benchmark above times the same
+queries at under 1 ms. This run does not isolate the cause. Cold pages of the
+391 MB file and the other processes on the machine are the likely ones; the query
+plans are unchanged. Sample counts for the rarer routes are small (3 to 18
+requests), so their p95 is the slowest or second slowest request, not a stable
+estimate. A longer run (`-duration 300s`) on a quiet machine would tighten them.

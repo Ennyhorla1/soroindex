@@ -68,6 +68,21 @@ type ContractDetail struct {
 	AsOfLedger    uint32           `json:"as_of_ledger"`
 }
 
+// LiveUntil returns the ledger after which a contract's instance entry is
+// archived (migration 0008), or nil when its TTL was never observed.
+func (s *Store) LiveUntil(ctx context.Context, id string) (*uint32, error) {
+	var v sql.NullInt64
+	err := s.DB.QueryRowContext(ctx, `SELECT live_until_ledger FROM contracts WHERE contract_id = ?`, id).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil || !v.Valid || v.Int64 < 0 || v.Int64 > 1<<32-1 {
+		return nil, err
+	}
+	u := uint32(v.Int64) // #nosec G115 -- bounded above
+	return &u, nil
+}
+
 // HistoryVersion includes the claims at each historical executable.
 type HistoryVersion struct {
 	VersionSummary

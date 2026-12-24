@@ -2,11 +2,14 @@
 package client
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -14,11 +17,36 @@ import (
 	"time"
 )
 
+// RetryConfig controls how the client retries 429 and 5xx responses.
+// A zero RetryConfig disables retries.
+type RetryConfig struct {
+	// MaxAttempts is the total number of attempts (1 = no retry).  Default 4.
+	MaxAttempts int
+	// BaseDelay is the initial backoff before the first retry.  Default 500ms.
+	BaseDelay time.Duration
+	// MaxDelay caps the computed backoff.  Default 30s.
+	MaxDelay time.Duration
+}
+
+func (r RetryConfig) withDefaults() RetryConfig {
+	if r.MaxAttempts == 0 {
+		r.MaxAttempts = 4
+	}
+	if r.BaseDelay == 0 {
+		r.BaseDelay = 500 * time.Millisecond
+	}
+	if r.MaxDelay == 0 {
+		r.MaxDelay = 30 * time.Second
+	}
+	return r
+}
+
 // Client is a typed HTTP client for the sep47idx API.
 type Client struct {
 	baseURL     string
 	httpClient  *http.Client
 	network     string
+	retry       RetryConfig
 	etag        string // cached ETag for conditional requests
 	cachedBody  []byte // cached response body for 304 returns
 	lastEventID string // Last-Event-ID header value for upgrades stream resume
@@ -69,92 +97,187 @@ func WithLastEventID(lastEventID string) Option {
 	}
 }
 
+// WithRetry configures Retry-After-aware retries for 429 and 5xx responses.
+// A zero RetryConfig disables retries (MaxAttempts = 0).
+func WithRetry(cfg RetryConfig) Option {
+	return func(c *Client) {
+		c.retry = cfg
+	}
+}
+
 // NewClient creates a new API client.
 // baseURL should be the root URL of the server, e.g. "http://localhost:8080".
+// By default retries are enabled (up to 4 attempts with exponential backoff).
+// Disable retries with WithRetry(RetryConfig{MaxAttempts: 1}).
 func NewClient(baseURL string, opts ...Option) *Client {
 	c := &Client{
 		baseURL: strings.TrimSuffix(baseURL, "/"),
 		httpClient: &http.Client{
 			Timeout: 30 * time.Second,
 		},
+		retry: RetryConfig{}.withDefaults(),
 	}
 	for _, opt := range opts {
 		opt(c)
+	}
+	// If WithRetry was called with a zero MaxAttempts, treat as disabled.
+	if c.retry.MaxAttempts == 0 {
+		c.retry.MaxAttempts = 1
 	}
 	return c
 }
 
 // doRequest executes an HTTP request and decodes the JSON response.
-// For non-2xx responses (except 304), it returns an APIError.
-// If the client has a cached ETag and the server returns 304, the cached
-// body is returned instead. After a successful 2xx response, the ETag and
-// body are cached for future conditional requests.
+// For non-2xx responses (except 304) it returns an APIError. On 429 or 5xx
+// it retries up to c.retry.MaxAttempts times, honouring the Retry-After and
+// RateLimit-Reset headers when present. If the client has a cached ETag and
+// the server returns 304, the cached body is returned instead. After a
+// successful 2xx response, the ETag and body are cached for future
+// conditional requests.
 func (c *Client) doRequest(ctx context.Context, method, path string, query url.Values, result any) error {
 	u := c.baseURL + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, u, nil)
-	if err != nil {
-		return err
-	}
-	if c.network != "" {
+	cfg := c.retry.withDefaults()
+	var lastErr error
+	for attempt := 0; attempt < cfg.MaxAttempts; attempt++ {
+		if attempt > 0 {
+			delay := retryDelay(cfg, attempt, lastErr)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(delay):
+			}
+		}
+
+		req, err := http.NewRequestWithContext(ctx, method, u, nil)
+		if err != nil {
+			return err
+		}
 		req.Header.Set("Accept", "application/json")
-		q := req.URL.Query()
-		q.Set("network", c.network)
-		req.URL.RawQuery = q.Encode()
-	}
-	// Add If-None-Match header if the client has a cached ETag.
-	if c.etag != "" {
-		req.Header.Set("If-None-Match", c.etag)
-	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = resp.Body.Close() }()
+		if c.network != "" {
+			q := req.URL.Query()
+			q.Set("network", c.network)
+			req.URL.RawQuery = q.Encode()
+		}
+		// Add If-None-Match header if the client has a cached ETag.
+		if c.etag != "" {
+			req.Header.Set("If-None-Match", c.etag)
+		}
 
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return err
-	}
+		resp, err := c.httpClient.Do(req)
+		if err != nil {
+			return err
+		}
+		body, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if err != nil {
+			return err
+		}
 
-	// Handle 304 Not Modified: return the cached body if available.
-	if resp.StatusCode == 304 {
-		if c.cachedBody != nil {
-			// Cached body is available; unmarshal it into result if possible.
-			if result != nil {
-				if err := json.Unmarshal(c.cachedBody, result); err != nil {
-					return fmt.Errorf("decode cached response: %w", err)
+		// Handle 304 Not Modified: return the cached body if available.
+		if resp.StatusCode == http.StatusNotModified {
+			if c.cachedBody != nil {
+				// Cached body is available; unmarshal it into result if possible.
+				if result != nil {
+					if err := json.Unmarshal(c.cachedBody, result); err != nil {
+						return fmt.Errorf("decode cached response: %w", err)
+					}
+				}
+				return nil
+			}
+			// No cached body; treat as an error.
+			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
+		}
+
+		if resp.StatusCode >= 400 {
+			var errResp ErrorResponse
+			if json.Unmarshal(body, &errResp) == nil && errResp.Error.Code != "" {
+				apiErr := &errResp.Error
+				if isRetryable(resp.StatusCode) && attempt+1 < cfg.MaxAttempts {
+					lastErr = &retryableError{cause: apiErr, header: resp.Header}
+					continue
+				}
+				return apiErr
+			}
+			httpErr := fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
+			if isRetryable(resp.StatusCode) && attempt+1 < cfg.MaxAttempts {
+				lastErr = &retryableError{cause: httpErr, header: resp.Header}
+				continue
+			}
+			return httpErr
+		}
+
+		// Cache the ETag and body for future conditional requests.
+		if resp.Header.Get("ETag") != "" {
+			c.etag = resp.Header.Get("ETag")
+			c.cachedBody = body
+		}
+
+		if result != nil {
+			if err := json.Unmarshal(body, result); err != nil {
+				return fmt.Errorf("decode response: %w", err)
+			}
+		}
+		return nil
+	}
+	if re, ok := lastErr.(*retryableError); ok {
+		return re.cause
+	}
+	return lastErr
+}
+
+// isRetryable reports whether an HTTP status code warrants a retry.
+func isRetryable(status int) bool {
+	return status == http.StatusTooManyRequests || status >= 500
+}
+
+// retryableError wraps a transient error together with the response headers
+// so retryDelay can read Retry-After / RateLimit-Reset.
+type retryableError struct {
+	cause  error
+	header http.Header
+}
+
+func (e *retryableError) Error() string { return e.cause.Error() }
+func (e *retryableError) Unwrap() error { return e.cause }
+
+// retryDelay returns the backoff duration for the given attempt number.
+// It honours the Retry-After and RateLimit-Reset headers carried in err when
+// they are present and reasonable; otherwise it falls back to exponential
+// backoff with ±10% jitter.
+func retryDelay(cfg RetryConfig, attempt int, err error) time.Duration {
+	if re, ok := err.(*retryableError); ok {
+		// Retry-After: <seconds>
+		if s := re.header.Get("Retry-After"); s != "" {
+			if secs, parseErr := strconv.ParseFloat(s, 64); parseErr == nil && secs > 0 {
+				d := time.Duration(secs * float64(time.Second))
+				if d > cfg.MaxDelay {
+					d = cfg.MaxDelay
+				}
+				return d
+			}
+		}
+		// RateLimit-Reset: <unix timestamp>
+		if s := re.header.Get("RateLimit-Reset"); s != "" {
+			if ts, parseErr := strconv.ParseInt(s, 10, 64); parseErr == nil {
+				d := time.Until(time.Unix(ts, 0))
+				if d > 0 && d <= cfg.MaxDelay {
+					return d
 				}
 			}
-			return nil
-		}
-		// No cached body; treat as an error.
-		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
-	}
-
-	if resp.StatusCode >= 400 {
-		var errResp ErrorResponse
-		if json.Unmarshal(body, &errResp) == nil && errResp.Error.Code != "" {
-			return &errResp.Error
-		}
-		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
-	}
-
-	// Cache the ETag and body for future conditional requests.
-	if resp.Header.Get("ETag") != "" {
-		c.etag = resp.Header.Get("ETag")
-		c.cachedBody = body
-	}
-
-	if result != nil {
-		if err := json.Unmarshal(body, result); err != nil {
-			return fmt.Errorf("decode response: %w", err)
 		}
 	}
-	return nil
+	// Exponential backoff: base * 2^(attempt-1) with ±10% jitter.
+	exp := math.Pow(2, float64(attempt-1))
+	d := time.Duration(float64(cfg.BaseDelay) * exp)
+	if d > cfg.MaxDelay {
+		d = cfg.MaxDelay
+	}
+	jitter := time.Duration(float64(d) * 0.1 * (2*rand.Float64() - 1)) // #nosec G404 -- backoff jitter, not a secret
+	return d + jitter
 }
 
 // --- /v1/contracts ---
@@ -640,57 +763,52 @@ func (c *Client) UpgradesStreamFiltered(ctx context.Context, since uint32, filte
 	return parseSSE(resp.Body, handler)
 }
 
-// parseSSE parses Server-Sent Events from the response body.
+// maxSSELine bounds one line of the stream, so a server that never sends a
+// newline cannot make the client buffer without limit.
+const maxSSELine = 1 << 20
+
+// parseSSE parses Server-Sent Events from the response body: events are
+// separated by blank lines, and each has fields like "id: 123" and
+// "data: {...}". It reads line by line, so an event split across several
+// reads of the body is still one event.
 func parseSSE(body io.Reader, handler func(VersionChange) error) error {
-	// Simple SSE parser: events are separated by blank lines.
-	// Each event has fields like "id: 123", "data: {...}".
 	var data strings.Builder
-	buf := make([]byte, 4096)
-	for {
-		n, err := body.Read(buf)
-		if n > 0 {
-			chunk := string(buf[:n])
-			lines := strings.Split(chunk, "\n")
-			for _, line := range lines {
-				line = strings.TrimSuffix(line, "\r")
-				if line == "" {
-					// End of event - process it.
-					if data.Len() > 0 {
-						var change VersionChange
-						if err := json.Unmarshal([]byte(data.String()), &change); err != nil {
-							// Skip malformed events.
-						} else if err := handler(change); err != nil {
-							return err
-						}
-						data.Reset()
-					}
-					continue
-				}
-				if strings.HasPrefix(line, "id:") {
-					_ = strings.TrimSpace(line[3:]) // event ID, not used but parsed for spec compliance
-				} else if strings.HasPrefix(line, "data:") {
-					if data.Len() > 0 {
-						data.WriteString("\n")
-					}
-					data.WriteString(strings.TrimSpace(line[5:]))
-				}
-				// Ignore other fields like "retry:", "event:", etc.
-			}
+	// dispatch hands the pending event to the handler. A malformed event is
+	// skipped; an error from the handler stops the stream.
+	dispatch := func() error {
+		defer data.Reset()
+		if data.Len() == 0 {
+			return nil
 		}
-		if err != nil {
-			if err == io.EOF {
-				// Process any pending event.
-				if data.Len() > 0 {
-					var change VersionChange
-					if err := json.Unmarshal([]byte(data.String()), &change); err == nil {
-						_ = handler(change)
-					}
-				}
-				return nil
-			}
-			return err
+		var change VersionChange
+		if json.Unmarshal([]byte(data.String()), &change) != nil {
+			return nil
 		}
+		return handler(change)
 	}
+	sc := bufio.NewScanner(body)
+	sc.Buffer(make([]byte, 0, 4096), maxSSELine)
+	for sc.Scan() {
+		line := strings.TrimSuffix(sc.Text(), "\r")
+		switch {
+		case line == "":
+			if err := dispatch(); err != nil {
+				return err
+			}
+		case strings.HasPrefix(line, "data:"):
+			if data.Len() > 0 {
+				data.WriteString("\n")
+			}
+			data.WriteString(strings.TrimSpace(line[5:]))
+		}
+		// "id:", "retry:", "event:" and comments are not needed: the
+		// ledger is in the data, and the server sets the retry delay.
+	}
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	// The stream ended without a blank line after the last event.
+	return dispatch()
 }
 
 // --- Helper functions ---

@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "network": "testnet",
+      "passphrase": "Test SDF Network ; September 2015",
+      "last_ledger": 5062910,
+      "parser_version": "1"
+    }
+  ]
+}

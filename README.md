@@ -32,7 +32,7 @@ Almost no contract declares what it implements yet. So this project leads with t
 
 ## Compatibility
 
-This project follows a deprecation policy for the `/v1` HTTP API. See [/v1 compatibility and deprecation policy](api_deprecation.md) for details on allowed and breaking changes, deprecation announcements, and the minimum notice period.
+This project follows a deprecation policy for the `/v1` HTTP API. See [/v1 compatibility and deprecation policy](docs/api_deprecation.md) for details on allowed and breaking changes, deprecation announcements, and the minimum notice period.
 
 ## Quick start
 
@@ -68,6 +68,20 @@ Use `tier=declared` to query metadata claims separately. The sample may contain 
 5. `sep47idx` is the command-line tool. Its read-only HTTP API exposes the same stored evidence and tier filters.
 
 Details: [source documentation](docs/index.md). The [documentation site](https://soroban-cii.github.io/soroindex/) is built from `docs/` and published by GitHub Pages, one version per release tag plus `dev` for `main`; pick yours in the version menu.
+
+## Shipped rule files
+
+The index ships one rule file per SEP. `go test ./internal/match/` fails when this
+table diverges from the files in `rules/`.
+
+| SEP | Rule file | Ruleset version | Review date |
+| --- | --- | --- | --- |
+| SEP-40 | [rules/sep-0040.json](rules/sep-0040.json) | `sep40-v0.1.0` | 2026-11-21 |
+| SEP-41 | [rules/sep-0041.json](rules/sep-0041.json) | `sep41-v0.5.2` | 2026-10-07 |
+| SEP-44 | [rules/sep-0044.json](rules/sep-0044.json) | `sep44-v0.2.1` | 2026-12-23 |
+| SEP-50 | [rules/sep-0050.json](rules/sep-0050.json) | `sep50-v0.2.0` | 2026-12-20 |
+| SEP-56 | [rules/sep-0056.json](rules/sep-0056.json) | `sep56-v0.1.2-r1` | 2026-12-20 |
+| SEP-61 | [rules/sep-0061.json](rules/sep-0061.json) | `sep61-v0.0.1` | 2026-12-23 |
 
 ## Trust tiers
 

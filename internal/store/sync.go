@@ -44,6 +44,33 @@ func (t *Tx) SetCheckpoint(ctx context.Context, c Checkpoint) error {
 	return t.SetState(ctx, KeyLedgerCheckpoint, c.String())
 }
 
+// KeyLastCommitTime is the sync_state key for the timestamp of the last committed batch.
+const KeyLastCommitTime = "last_commit_time"
+
+// SetLastCommitTime records the unix timestamp (in seconds or nanoseconds/RFC3339) when a batch commits.
+func (t *Tx) SetLastCommitTime(ctx context.Context, unixNano int64) error {
+	return t.SetState(ctx, KeyLastCommitTime, strconv.FormatInt(unixNano, 10))
+}
+
+// LastCommitTime reads the timestamp of the last committed batch.
+func (s *Store) LastCommitTime(ctx context.Context) (int64, error) {
+	v, err := s.State(ctx, KeyLastCommitTime)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(v, 10, 64)
+}
+
+// LastCommitTime inside a batch transaction.
+func (t *Tx) LastCommitTime(ctx context.Context) (int64, error) {
+	var v string
+	err := t.tx.QueryRowContext(ctx, `SELECT value FROM sync_state WHERE key = ?`, KeyLastCommitTime).Scan(&v)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(v, 10, 64)
+}
+
 // Checkpoint reads the stored ledger checkpoint; ErrNotFound when an index
 // has never committed a sync batch (a fresh or seed-only index).
 func (s *Store) Checkpoint(ctx context.Context) (Checkpoint, error) {
@@ -154,4 +181,40 @@ func (t *Tx) WasmArchived(ctx context.Context, hash string) (bool, error) {
 		return false, nil
 	}
 	return status == "archived", err
+}
+
+// ContractIDs lists every contract ID in the index. The ingest layer uses it
+// once to learn which TTL key hashes belong to known instances.
+func (t *Tx) ContractIDs(ctx context.Context) ([]string, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT contract_id FROM contracts ORDER BY contract_id`)
+	if err != nil {
+		return nil, fmt.Errorf("list contract ids: %w", err)
+	}
+	defer func() { _ = rows.Close() }() // read-only rows
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list contract ids: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// RaiseLiveUntil records a TTL change for a known contract's instance. It keeps
+// the highest value seen, so replaying an older ledger cannot shrink it, and it
+// touches nothing else: a TTL extension is not an upgrade. It reports whether
+// the contract exists.
+func (t *Tx) RaiseLiveUntil(ctx context.Context, id string, liveUntil uint32) (bool, error) {
+	res, err := t.execResult(ctx, "raise live_until "+id, `UPDATE contracts SET live_until_ledger = CASE
+  WHEN live_until_ledger IS NULL THEN ? ELSE max(live_until_ledger, ?) END WHERE contract_id = ?`, liveUntil, liveUntil, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("raise live_until %s: %w", id, err)
+	}
+	return n == 1, nil
 }

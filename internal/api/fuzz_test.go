@@ -390,7 +390,7 @@ func FuzzRouter(f *testing.F) {
 		{"GET", "/v1/contracts/" + knownID + "/history", "limit=1", "Accept-Encoding", "gzip"},
 		{"GET", "/v1/wasm/" + fmt.Sprintf("%064x", 1), "", "", ""},
 		{"GET", "/v1/seps", "", "", ""},
-		{"GET", "/v1/stats", "network=testnet", "", ""},
+		{"GET", "/v1/stats", "network=testnet", "", ""}, // #383: keep queued-fetch fields in the published response schema.
 		{"GET", "/v1/stats/toolchains", "", "", ""},
 		{"GET", "/v1/stats/history", "", "If-None-Match", "*"},
 		{"GET", "/v1/health", "", "", ""},
@@ -520,6 +520,8 @@ func routeSchema(pattern, body string) string {
 		return "contract-history"
 	case "GET /v1/wasm/{hash}":
 		return "wasm-detail"
+	case "GET /v1/networks":
+		return "networks"
 	case "GET /v1/seps":
 		return "sep-page"
 	case "GET /v1/stats":

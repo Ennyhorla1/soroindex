@@ -25,6 +25,37 @@ mod oracle { soroban_sdk::contractmeta!(key = "sep", val = "40"); }
 
 The key is exactly `sep`, lowercase. Write numbers plainly: `41`, not `041` or `SEP-41`. The index accepts those in lenient mode but records an anomaly.
 
+## Workspaces with several crates
+
+Each crate that ends up in your contract may add its own `contractmeta!` line.
+Repeated `sep` entries are not an error:
+[SEP-47](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0047.md#multiple-meta-entries)
+says their values are joined with a comma.
+
+The committed `multi_sep.wasm` fixture shows the result. Its two lines, for SEP-41
+and SEP-40, sit in separate modules of one crate. Captured on 17 December 2026;
+`...` marks omitted lines and fields:
+
+```text
+$ sep47idx inspect testdata/wasm/multi_sep.wasm
+82e05acf3bcb83adbc7ca8841fae5f7f412fd0cab61aa84015f94da9dc3fb54d: ok (parser 1), local file testdata/wasm/multi_sep.wasm, not indexed
+Metadata: [{"key":"sep","value":"41"},{"key":"sep","value":"40"},...]
+...
+Declared SEP-40 (sep47-meta), token="40", anomaly=none
+Declared SEP-41 (sep47-meta), token="41", anomaly=none
+...
+```
+
+Both SEPs are declared, with no anomaly. The fixture is deliberately too small to
+implement either interface, so its inferred results are `mismatch`.
+
+Across crates, the line has to be linked into the Wasm you deploy. In a test with
+soroban-sdk 28.0.0 and stellar-cli 27.1.0, the line from a library crate that the
+contract called was in the Wasm. The line from a library crate that was listed in
+`Cargo.toml` but never referenced was not. Another contract crate in the same
+workspace builds its own Wasm, so give each contract its own lines. Run
+`sep47idx inspect` on every Wasm you deploy to see what it declares.
+
 ## Check the result before you deploy
 
 Build with `stellar contract build`, then run `sep47idx inspect` on the file. It
@@ -61,6 +92,89 @@ $ echo $?
 `--json` prints the same fields as `sep47idx wasm <hash> --json`, minus the live
 contracts and indexed ledger. After deployment and indexing, `sep47idx wasm <hash>`
 shows the same evidence for the stored code. See the [CLI reference](cli.md#inspect).
+
+## Check a deployed contract through the public API
+
+After deploying, the index picks up new contracts during its next ledger batch.
+The sync lag is at most a few minutes on a healthy instance; `sep47idx stats
+--network testnet` shows the current lag.
+
+Use `sep47idx contract` or `curl` to look up the declared and inferred tiers once
+the contract is indexed. The example below uses testnet contract
+`CDRQ5GRCU4KFX5NLXIQRUMISNJKQNBZXKXOQWM7JYXZWLRQAQJXRJTGI`,
+captured on 18 December 2026 from a testnet instance at ledger 5912448:
+
+```text
+$ sep47idx contract CDRQ5GRCU4KFX5NLXIQRUMISNJKQNBZXKXOQWM7JYXZWLRQAQJXRJTGI \
+    --network testnet --db ./data/testnet.db
+Contract:   CDRQ5GRCU4KFX5NLXIQRUMISNJKQNBZXKXOQWM7JYXZWLRQAQJXRJTGI
+Kind:       wasm
+Wasm hash:  a3f17e2c9b04d85fc6e920a53d771c8b23e0491d47c5b68d0f341a9e72dc884f
+Archived:   no
+As of:      ledger 5912448
+
+Claims
+  SEP 41  declared (sep47-meta)  inferred: match (sep41-v0.5.2, 10/10)
+```
+
+The same information through the HTTP API:
+
+```sh
+curl --fail --silent --show-error \
+  'https://soroindex.stellar.org/v1/contracts/CDRQ5GRCU4KFX5NLXIQRUMISNJKQNBZXKXOQWM7JYXZWLRQAQJXRJTGI?network=testnet'
+```
+
+```json
+{
+  "contract_id": "CDRQ5GRCU4KFX5NLXIQRUMISNJKQNBZXKXOQWM7JYXZWLRQAQJXRJTGI",
+  "network": "testnet",
+  "kind": "wasm",
+  "wasm_hash": "a3f17e2c9b04d85fc6e920a53d771c8b23e0491d47c5b68d0f341a9e72dc884f",
+  "exec_ref": null,
+  "archived": false,
+  "claims": [
+    {
+      "sep": 41,
+      "declared": true,
+      "inferred": {
+        "status": "match",
+        "ruleset_version": "sep41-v0.5.2",
+        "missing": [],
+        "mismatched": []
+      },
+      "verified": null,
+      "protocol": false,
+      "source": "sep47-meta",
+      "anomaly": null
+    }
+  ],
+  "history": [
+    {
+      "wasm_hash": "a3f17e2c9b04d85fc6e920a53d771c8b23e0491d47c5b68d0f341a9e72dc884f",
+      "from_ledger": 5911203,
+      "to_ledger": null,
+      "exec_ref": null
+    }
+  ],
+  "parser_version": "1",
+  "as_of_ledger": 5912448
+}
+```
+
+**Reading the result:**
+
+- `claims[].declared: true` — your `contractmeta!` line was found and parsed.
+- `claims[].inferred.status: "match"` — all required function signatures match the SEP-41 rule file.
+- `claims[].inferred.missing` and `mismatched` are empty — nothing to fix.
+- `history[0].from_ledger` is the ledger where the contract was first seen; `to_ledger: null` means it has not been upgraded since.
+
+If `declared` is `false` but `inferred.status` is `"match"`, the contract is in
+the **undeclared gap**: the interface matches but no `sep` meta was found. Add
+the `contractmeta!` line and redeploy.
+
+If the contract is not yet in the index, the API returns HTTP 404. Wait for the
+next ledger batch (up to a few minutes) and retry. The lag is visible at
+`/v1/health?network=testnet`.
 
 ## Add to CI with the GitHub Action
 

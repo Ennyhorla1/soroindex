@@ -22,6 +22,15 @@
       ]
     },
     {
+      "sep": 44,
+      "ruleset_version": "sep44-v0.2.1",
+      "source": "stellar/stellar-protocol ecosystem/sep-0044.md, Version 0.2.1, Updated 2024-09-09, Status Draft; file last changed in commit d4d17e6c73 (2025-06-17), master at 347763fe47; diffed against live text on 2026-12-23. The transfer event (fourth topic undefined) is not matched: no type can be required of it",
+      "sha256": "1f3314a75cc368191de93a4f615579b39bfcf9738be55f58c06b8727748cdeb5",
+      "required_functions": 1,
+      "optional_functions": 0,
+      "history_versions": []
+    },
+    {
       "sep": 50,
       "ruleset_version": "sep50-v0.2.0",
       "source": "stellar/stellar-protocol ecosystem/sep-0050.md, Version 0.2.0, Updated 2026-12-11, commit 347763fe47; events quoted from its Events section, functions unchanged since Version 0.1.0; diffed against live text on 2026-12-20",
@@ -37,6 +46,15 @@
       "sha256": "b7198e5f74971e5f74dd8a459027c3948554658cfc44a63e1882e60e9717bdca",
       "required_functions": 27,
       "optional_functions": 0,
+      "history_versions": []
+    },
+    {
+      "sep": 61,
+      "ruleset_version": "sep61-v0.0.1",
+      "source": "stellar/stellar-protocol ecosystem/sep-0061.md, Version 0.0.1 (Draft), Updated 2026-09-30, commit 7a59fafa2e; Trustline Authorizer interface from section 3 (authorize_trustline; the Read interface is_eligible and is_authorized; the SHOULD reads is_paused and sac); diffed against live text on 2026-12-23",
+      "sha256": "9df63954c09dd09753e72a007bfd4a95380656187b1d8b75ff54514114eeb27f",
+      "required_functions": 3,
+      "optional_functions": 2,
       "history_versions": []
     }
   ]

@@ -140,3 +140,49 @@ tests still pass.
 ```sh
 go test -run '^$' -bench BenchmarkSeedThroughput -benchtime=3x ./internal/ingest/
 ```
+
+## SQLite pragmas (issue #267)
+
+The writer connection's `cache_size`, `mmap_size`, `busy_timeout` and
+`wal_autocheckpoint` are configurable (`--sqlite-cache-kib`,
+`--sqlite-mmap-mib`, `--sqlite-busy-timeout`, `--sqlite-wal-autocheckpoint`,
+or `SEP47IDX_SQLITE_*`). `BenchmarkSyncThroughput` reads the same variables, so
+any setting can be measured without code changes.
+
+Measured on 2026-12-23 on windows/amd64 (Intel i5-6300U, 4 logical CPUs,
+16 GiB), go1.27.5, `-benchtime=3s`. The machine was shared with other builds
+during the runs, so absolute numbers vary a lot between runs of the same
+setting. Two runs per setting:
+
+| Setting | cache (KiB) | mmap (MiB) | ledgers/s, run 1 | ledgers/s, run 2 |
+| --- | --- | --- | --- | --- |
+| A (default) | 2000 | off | 150.1 | 128.9 |
+| B | 65536 | 256 | 11.2 | 37.7 |
+| C | 16384 | off | 32.7 | not completed |
+
+The order A > C > B is not credible as an effect of the settings: the
+benchmark database is a few megabytes, so a larger cache or an mmap cannot cost
+a factor of ten. It is load noise from the shared machine. What the numbers do
+support is that **no tested setting beat the SQLite defaults**. The defaults
+therefore stay at `cache_size` 2000 KiB and mmap off. The knobs exist for
+operators with large indexes and RAM to spare; they should measure on their own
+hardware.
+
+```sh
+SEP47IDX_SQLITE_CACHE_KIB=65536 SEP47IDX_SQLITE_MMAP_MIB=256 \
+  go test -run '^$' -bench BenchmarkSyncThroughput -benchtime=3s ./internal/ingest/
+```
+## Overlapping the next fetch with the commit
+
+`sync.Loop` starts fetching batch N+1 before it commits batch N, with exactly one batch in flight ahead (`Loop.NoOverlap` turns it off). The corpus benchmark above measures ledger decoding in `internal/ingest` and never runs the loop, so it cannot show this. `BenchmarkLoopOverlap` in `internal/sync` runs the real loop and a real SQLite commit over 2,000 ledgers in 200-ledger batches, with a fixed 20 ms sleep standing in for the RPC round trip. It is a model of the overlap, not a measurement against a live RPC node.
+
+Command: `go test ./internal/sync -run '^$' -bench BenchmarkLoopOverlap -benchtime 5x -count=1`
+
+Run on 2026-12-23, go1.27.5, windows/amd64, Intel Core i5-6300U (4 threads):
+
+| Mode | Time per 2,000 ledgers | Ledgers/second |
+|------|------------------------|----------------|
+| `sequential` (before: fetch, commit, fetch, ...) | 274.97 ms | 7,273 |
+| `overlap` (after) | 217.43 ms | 9,198 |
+
+The gain is bounded by the shorter of the two steps per batch, so it grows with RPC latency and with commit time. Crash-resume is unchanged: `last_ledger` still moves only in the commit transaction, and a fetch that is still running or has finished when the run stops is discarded and never written.

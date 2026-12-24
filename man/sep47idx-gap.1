@@ -9,8 +9,12 @@ list contracts that match a SEP's interface but declare nothing (inferred)
 .SH OPTIONS
 .nf
 Usage of gap:
+  -allow-insecure-http
+        allow plain http:// RPC URLs for non-loopback hosts (env SEP47IDX_ALLOW_INSECURE_HTTP)
   -config string
         path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
+  -csv
+        print CSV: a header row, then one row per contract with the inferred label and ruleset version
   -cursor string
         opaque continuation cursor
   -db string
@@ -19,6 +23,8 @@ Usage of gap:
         print JSON (env SEP47IDX_JSON)
   -limit int
         page size, 1..500 (with --outreach: maximum Wasm hashes) (default 50)
+  -markdown
+        print a Markdown table with the inferred label and ruleset version
   -network string
         network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK) (default "testnet")
   -outreach
@@ -31,8 +37,8 @@ Usage of gap:
         value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
   -rpc-timeout duration
         timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
-  -rpc-url string
-        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -rpc-url value
+        Stellar RPC URL; repeat the flag or comma-separate URLs (env SEP47IDX_RPC_URL) to add failover providers, tried in the order given (testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
   -sep int
         SEP number (default 41)
 .fi

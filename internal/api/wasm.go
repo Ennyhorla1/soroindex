@@ -29,7 +29,7 @@ func parseQuery(r *http.Request, allowed ...string) (url.Values, error) {
 }
 
 func pageParameters(r *http.Request) (int, string, error) {
-	q, err := parseQuery(r, "limit", "cursor")
+	q, err := parseQuery(r, pageQuery...)
 	if err != nil {
 		return 0, "", err
 	}

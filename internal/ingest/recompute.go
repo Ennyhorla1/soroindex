@@ -54,6 +54,9 @@ func (ix *Indexer) Recompute(ctx context.Context, refetch bool) (RecomputeStats,
 		seen := map[string]bool{}
 
 		// Find Wasm that lack a match row for the current ruleset version.
+		// A rule file's partial_threshold (#246) is part of the file, so a
+		// changed threshold changes its SHA-256 and staleByHashChange below
+		// finds the rows it affects.
 		stale, err := ix.Store.StaleForRuleset(ctx, rf.SEP, rf.RulesetVersion)
 		if err != nil {
 			return st, err
@@ -185,15 +188,11 @@ func (ix *Indexer) refetchMissingFunctions(ctx context.Context) (int, int, error
 	for _, h := range out {
 		c := code[h]
 		if c.Archived {
-			// Write as archived; keep functions_json as NULL.
-			// UpsertWasm is only available on Tx, not Store directly.
-			// We need to use tx.UpsertWasm but that's not accessible here.
-			// Instead, write directly via the store's DB.
-			if _, err := ix.Store.DB.Exec(`INSERT INTO wasm (hash, size_bytes, first_seen_ledger, has_meta, has_spec, sep_entry_count, meta_json, functions_json, interface_version, interface_prerelease, parse_status, parse_error, parser_version) VALUES (?, ?, NULL, 0, 1, 0, '', '', NULL, NULL, 'archived', '', '1') ON CONFLICT (hash) DO UPDATE SET first_seen_ledger = CASE WHEN wasm.first_seen_ledger IS NULL THEN NULL ELSE wasm.first_seen_ledger END, size_bytes = CASE WHEN excluded.parse_status = 'archived' THEN wasm.size_bytes ELSE excluded.size_bytes END, has_meta = CASE WHEN excluded.parse_status = 'archived' THEN wasm.has_meta ELSE excluded.has_meta END, has_spec = CASE WHEN excluded.parse_status = 'archived' THEN wasm.has_spec ELSE excluded.has_spec END, sep_entry_count = CASE WHEN excluded.parse_status = 'archived' THEN wasm.sep_entry_count ELSE excluded.sep_entry_count END, meta_json = CASE WHEN excluded.parse_status = 'archived' THEN wasm.meta_json ELSE excluded.meta_json END, functions_json = CASE WHEN excluded.parse_status = 'archived' THEN wasm.functions_json ELSE excluded.functions_json END, interface_version = CASE WHEN excluded.parse_status = 'archived' THEN wasm.interface_version ELSE excluded.interface_version END, interface_prerelease = CASE WHEN excluded.parse_status = 'archived' THEN wasm.interface_prerelease ELSE excluded.interface_prerelease END, parse_error = CASE WHEN excluded.parse_status = 'archived' AND wasm.parse_status <> 'archived' THEN wasm.parse_error ELSE excluded.parse_error END, parser_version = CASE WHEN excluded.parse_status = 'archived' AND wasm.parse_status <> 'archived' THEN wasm.parser_version ELSE excluded.parser_version END, parse_status = CASE WHEN excluded.parse_status = 'archived' AND wasm.parse_status <> 'archived' THEN wasm.parse_status ELSE excluded.parse_status END`, h); err != nil {
-				_ = tx.Rollback()
-				return reanalyzed, failed, fmt.Errorf("upsert archived %s: %w", h, err)
-			}
-			failed++ // archived: nothing to match
+			// The code entry is gone. The row already exists (it is why this
+			// hash was selected) and keeps its last known data: functions_json
+			// stays NULL, nothing is deleted (CLAUDE.md §5.9), and it is
+			// counted as not re-analyzed.
+			failed++
 			continue
 		}
 		if c.Bytes == nil {
@@ -253,6 +252,7 @@ ORDER BY w.hash`, sep, rulesetVersion, currentSHA256)
 	}
 	return out, rows.Err()
 }
+
 // refreshVersions resolves matched_version again for every verdict of rf's
 // SEP under rf's ruleset version that can carry one, and rewrites the rows
 // whose stored value differs, in one transaction. Rows written before

@@ -5,17 +5,25 @@
 A Soroban contract's Wasm carries two custom sections the index reads:
 
 - `contractmetav0`: key/value meta entries. SEP-47 uses the key `sep`, with a comma-separated list of SEP numbers. Several `sep` entries are normal: each Rust module may add its own, and SEP-47 joins them.
-- `contractspecv0`: the interface. Every function with its parameter and return types.
+- `contractspecv0`: the declared interface. It lists functions with their
+  parameter and return types, and events with their names, prefix topics,
+  parameter names and types, topic/data locations, and data format.
 
 `pkg/sepmeta` reads both. It treats the bytes as hostile: every length is checked against the bytes remaining and a configured limit before anything is allocated, and malformed input is an error, never a crash. Four fuzz targets ran 10 minutes each on 7 October 2026 without a failure. On 25 November 2026 `FuzzReadCustomSections`, which now also checks `ReadCustomSectionsAt` against `ReadCustomSections`, ran 10 minutes (22,888,448 executions), and two structure-aware targets that build valid spec and meta streams ran 10 minutes each (`FuzzDecodeSpecStructured`: 9,756,093 executions; `FuzzDecodeMetaStructured`: 11,615,694). None failed. The first 30 seconds of `FuzzDecodeSpecStructured` found one misclassification, fixed before those runs; its input is committed under `pkg/sepmeta/testdata/fuzz/`. The index never executes Wasm.
+
+Event specs describe the event layout, not event behavior. The parser reports
+the declared prefix topics and the types and locations of parameters, but it
+does not inspect runtime event emissions or prove that a contract emits an
+event. `mint` and `clawback`, for example, are event specs in SEP-41 rather
+than functions; static interface matching must treat them as events.
 
 Tokens that do not follow SEP-47's format are kept, not dropped: `041` and `SEP-41` count as 41 in the default lenient mode, with a `leading_zero` or `prefixed_token` anomaly recorded. `abc`, empty tokens, and values over 4 KiB produce no SEP and are recorded as anomalies.
 
 ### Agreement with stellar-cli and the Python SDK
 
-Two other tools read SEP-47 data: `stellar contract info meta` and `stellar contract info interface` in stellar-cli, and `ContractMeta.supported_seps()` in the Python stellar-sdk. stellar-cli prints meta entries and the interface but does not parse SEP numbers. `scripts/record-conformance.sh` runs stellar-cli 30.0.1 and stellar-sdk 17.0.1 (Python 3.13.18) on all 15 golden fixtures and all 24 meta vectors, and commits their output under `testdata/conformance/`. `TestConformanceWithStellarCLIAndPythonSDK` then compares `pkg/sepmeta` with those recordings. Plain `go test` needs neither tool.
+Two other tools read SEP-47 data: `stellar contract info meta` and `stellar contract info interface` in stellar-cli, and `ContractMeta.supported_seps()` in the Python stellar-sdk. stellar-cli prints meta entries and the interface but does not parse SEP numbers. `scripts/record-conformance.sh` runs stellar-cli 30.0.1 and stellar-sdk 17.0.1 (Python 3.13.18) on all 17 golden fixtures and all 25 meta vectors, and commits their output under `testdata/conformance/`. `TestConformanceWithStellarCLIAndPythonSDK` then compares `pkg/sepmeta` with those recordings. Plain `go test` needs neither tool.
 
-All three agree on the meta entries of every input and on the function signatures of every fixture. On the 15 fixtures the SEP lists match Python's exactly. Each tool's whole-contract answer is the composition of its answers for each comma-separated part, so every whole-contract difference traces back to a part-level difference below. The differences below are intentional. The test fails if an unlisted difference appears, or if a listed one no longer occurs. Recorded on 25 November 2026. stellar-cli 28.0.0, the version that builds the fixtures, gave byte-identical recordings.
+All three agree on the meta entries of every input and on the function signatures of every fixture. On the 17 fixtures the SEP lists match Python's exactly. Each tool's whole-contract answer is the composition of its answers for each comma-separated part, so every whole-contract difference traces back to a part-level difference below. The differences below are intentional. The test fails if an unlisted difference appears, or if a listed one no longer occurs. Recorded on 23 December 2026 with stellar-cli 30.0.1, stellar-sdk 17.0.1, and Python 3.13.18. The stellar-cli 28.0.0 used to build the fixtures gave byte-identical recordings.
 
 | ID | Example | Other tool | sepmeta | Why sepmeta differs |
 | --- | --- | --- | --- | --- |
@@ -78,7 +86,7 @@ recorded originating ledger, such as an entry from before migration 0009 or
 from a seed without a ledger. This avoids inferring the queue's oldest item
 from wall-clock timestamps.
 
-A seeded index resumes with `sync`; `--follow` polls after catching up. An index without a seed needs `--start-ledger`. If its next ledger is older than the RPC retention window, the loop returns an error before applying a batch. It rechecks the latest ledger before reporting `caught_up`.
+A seeded index resumes with `sync`; `--follow` polls after catching up. An index without a seed needs `--start-ledger`. If its next ledger is older than the RPC retention window, the loop returns an error before applying a batch. It rechecks the latest ledger before reporting `caught_up`. Behind a load-balanced RPC, `getLedgers` can reach a node a ledger or two behind the one that reported the tip and be refused with `-32600`; the loop then logs `rpc node behind the tip`, waits a second and rechecks the window, up to five times in a row, and writes nothing in between. A real retention gap is still reported as one.
 
 ### Protocol upgrades
 

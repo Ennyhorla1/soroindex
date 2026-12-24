@@ -86,23 +86,37 @@ var ErrCredentialsInURL = errors.New("RPC URL must not contain credentials; use 
 
 // Common holds the flags every command shares (CLAUDE.md §5.12).
 type Common struct {
-	Network        Network
-	RPCURL         string
-	DB             string
-	JSON           bool
-	RPCTimeout     time.Duration
-	Concurrency    int
-	RPCHeaderName  string // header name, e.g. "Authorization"; not secret
-	RPCHeaderValue string // header value; never logged or stored
+	Network           Network
+	RPCURL            string
+	DB                string
+	JSON              bool
+	RPCTimeout        time.Duration
+	Concurrency       int
+	RPCHeaderName     string // header name, e.g. "Authorization"; not secret
+	AllowInsecureHTTP bool
+	RPCHeaderValue    string // header value; never logged or stored
+}
+
+// RedactedRPCURL returns the URL with sensitive userinfo and query parameters removed.
+func (c Common) RedactedRPCURL() string {
+	// Each failover provider (#394) is redacted on its own, so the second
+	// URL's userinfo or query is masked as the first one's is.
+	urls := c.RPCURLs()
+	for i, u := range urls {
+		urls[i] = RedactURL(u)
+	}
+	return strings.Join(urls, ",")
 }
 
 // commonRaw holds flag values before resolution.
 type commonRaw struct {
-	network, rpcURL, db           string
+	network, db                   string
+	rpcURL                        urlList
 	json                          bool
 	rpcTimeout                    time.Duration
 	concurrency                   int
 	rpcHeaderName, rpcHeaderValue string
+	AllowInsecureHTTP             bool
 }
 
 // RegisterCommon adds the shared flags to fs and returns a function that
@@ -116,12 +130,13 @@ func RegisterCommon(fs *flag.FlagSet) func() (Common, error) {
 	var configFile string
 	fs.StringVar(&configFile, "config", "", "path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file")
 	fs.StringVar(&r.network, "network", "testnet", "network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK)")
-	fs.StringVar(&r.rpcURL, "rpc-url", "", "Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default "+Testnet.DefaultRPCURL+", futurenet default "+Futurenet.DefaultRPCURL+")")
+	fs.Var(&r.rpcURL, "rpc-url", "Stellar RPC URL; repeat the flag or comma-separate URLs (env SEP47IDX_RPC_URL) to add failover providers, tried in the order given (testnet default "+Testnet.DefaultRPCURL+", futurenet default "+Futurenet.DefaultRPCURL+")")
 	fs.StringVar(&r.db, "db", "", "SQLite database path (env SEP47IDX_DB; default ./data/<network>.db)")
 	fs.BoolVar(&r.json, "json", false, "print JSON (env SEP47IDX_JSON)")
 	fs.DurationVar(&r.rpcTimeout, "rpc-timeout", 30*time.Second, "timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT)")
 	fs.IntVar(&r.concurrency, "rpc-concurrency", 4, "RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY)")
 	fs.StringVar(&r.rpcHeaderName, "rpc-header-name", "", "HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME)")
+	fs.BoolVar(&r.AllowInsecureHTTP, "allow-insecure-http", false, "allow plain http:// RPC URLs for non-loopback hosts (env SEP47IDX_ALLOW_INSECURE_HTTP)")
 	fs.StringVar(&r.rpcHeaderValue, "rpc-header-value", "", "value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)")
 	return func() (Common, error) {
 		// Apply env vars first (flags > env > file > defaults): once env
@@ -139,9 +154,9 @@ func RegisterCommon(fs *flag.FlagSet) func() (Common, error) {
 			return Common{}, err
 		}
 		c := Common{
-			Network: n, RPCURL: r.rpcURL, DB: r.db, JSON: r.json,
+			Network: n, RPCURL: r.rpcURL.String(), DB: r.db, JSON: r.json,
 			RPCTimeout: r.rpcTimeout, Concurrency: r.concurrency,
-			RPCHeaderName: r.rpcHeaderName, RPCHeaderValue: r.rpcHeaderValue,
+			RPCHeaderName: r.rpcHeaderName, RPCHeaderValue: r.rpcHeaderValue, AllowInsecureHTTP: r.AllowInsecureHTTP,
 		}
 		if c.RPCURL == "" {
 			c.RPCURL = n.DefaultRPCURL
@@ -155,15 +170,37 @@ func RegisterCommon(fs *flag.FlagSet) func() (Common, error) {
 		if (c.RPCHeaderName == "") != (c.RPCHeaderValue == "") {
 			return Common{}, invalid(errors.New("--rpc-header-name and --rpc-header-value must both be set or both be unset"))
 		}
-		if err := ValidateRPCURLs(c.RPCURL); err != nil {
+		if err := ValidateRPCURLs(c.RPCURL, c.AllowInsecureHTTP); err != nil {
 			return Common{}, err
+		}
+		// Keep exactly what was validated: the providers trimmed and
+		// de-duplicated (#394). Code that reads RPCURL directly then dials
+		// the URL that passed the check, not " https://x" with a stray space.
+		if !rpcValueIsNetworkMap(c.RPCURL) {
+			c.RPCURL = strings.Join(SplitRPCURLs(c.RPCURL), ",")
 		}
 		return c, nil
 	}
 }
 
-// ValidateRPCURL returns ErrCredentialsInURL if url has a userinfo component.
-func ValidateRPCURL(rawURL string) error {
+// RedactURL masks userinfo and query parameters to avoid leaking secrets.
+func RedactURL(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "[invalid URL]"
+	}
+	if u.User != nil {
+		u.User = url.UserPassword("redacted", "redacted")
+	}
+	if u.RawQuery != "" {
+		u.RawQuery = "redacted"
+	}
+	return u.String()
+}
+
+// ValidateRPCURL checks one URL for credentials and insecure protocol usage.
+// A multi-network map goes through ValidateRPCURLs, which checks each entry.
+func ValidateRPCURL(rawURL string, allowInsecure bool) error {
 	if rawURL == "" {
 		return nil
 	}
@@ -174,6 +211,12 @@ func ValidateRPCURL(rawURL string) error {
 	if u.User != nil {
 		return ErrCredentialsInURL
 	}
+	if u.Scheme == "http" {
+		host := u.Hostname()
+		if host != "localhost" && host != "127.0.0.1" && host != "::1" && !allowInsecure {
+			return fmt.Errorf("insecure RPC URL %q: only HTTPS is allowed for non-loopback hosts; pass --allow-insecure-http to override", rawURL)
+		}
+	}
 	return nil
 }
 
@@ -181,20 +224,37 @@ func ValidateRPCURL(rawURL string) error {
 // multi-network map (mainnet=<url>,testnet=<url>). A map is checked entry by
 // entry: parsing the whole map as one URL always fails, and would skip the
 // credential check on each URL that multi-network serve actually dials.
-func ValidateRPCURLs(value string) error {
-	if !IsNetworkMap(value) {
-		return ValidateRPCURL(value)
+func ValidateRPCURLs(value string, allowInsecure bool) error {
+	if !rpcValueIsNetworkMap(value) {
+		// One URL, or a failover list of them (#394): each provider is
+		// checked on its own, so a credential in a later entry is found.
+		for _, u := range SplitRPCURLs(value) {
+			if err := ValidateRPCURL(u, allowInsecure); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	urls, err := ParseNetworkMap(value)
 	if err != nil {
 		return invalid(fmt.Errorf("--rpc-url: %w", err))
 	}
 	for _, name := range sortedKeys(urls) {
-		if err := ValidateRPCURL(urls[name]); err != nil {
+		if err := ValidateRPCURL(urls[name], allowInsecure); err != nil {
 			return fmt.Errorf("--rpc-url %s: %w", name, err)
 		}
 	}
 	return nil
+}
+
+// rpcValueIsNetworkMap is IsNetworkMap for an --rpc-url value. One URL can
+// carry "=" in its query (an API key, say), so the value is a map only when
+// the text before its first "=" is not the start of a URL. A malformed map
+// such as "devnet=https://x" still counts as a map and is rejected, rather
+// than being read as one URL whose credentials would go unchecked.
+func rpcValueIsNetworkMap(value string) bool {
+	i := strings.Index(value, "=")
+	return i >= 0 && !strings.Contains(value[:i], "://")
 }
 
 // RequireRPC returns an error naming the flag when no RPC URL is known.

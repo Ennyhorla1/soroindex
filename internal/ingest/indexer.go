@@ -45,8 +45,10 @@ type Indexer struct {
 	// value is NULL, which filters as no version.
 	Versions store.VersionResolver
 
-	cacheMu sync.Mutex
-	cache   map[string]*prefetched // see prefetch.go
+	ttlMu    sync.Mutex
+	ttlIndex map[[32]byte]string // instance TTL key hash -> contract id, see ttl.go
+	cacheMu  sync.Mutex
+	cache    map[string]*prefetched // see prefetch.go
 }
 
 // EnsureWasm fetches, analyzes and writes every hash in hashes that is not
@@ -283,6 +285,12 @@ func metaJSON(code []byte, lim sepmeta.Limits) (string, error) {
 	if !ok {
 		return "", nil
 	}
+	return metaJSONFromSection(meta, lim)
+}
+
+// metaJSONFromSection renders a decoded meta section as JSON.  Shared by
+// metaJSON ([]byte path) and metaJSONAt (io.ReaderAt path in InspectAt).
+func metaJSONFromSection(meta []byte, lim sepmeta.Limits) (string, error) {
 	entries, _ := sepmeta.DecodeMeta(meta, lim) // a partial decode still shows what was read
 	type kv struct {
 		Key   string `json:"key"`

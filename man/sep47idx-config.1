@@ -1,0 +1,18 @@
+.TH "SEP47IDX-config" "1"
+.SH NAME
+sep47idx-config \- validate a config file without running (config check FILE)
+.SH SYNOPSIS
+.B sep47idx config
+.RI [ options ]
+.SH DESCRIPTION
+validate a config file without running (config check FILE)
+.SH OPTIONS
+.nf
+Usage of config:
+  sep47idx config check [--for serve|sync] [--json] FILE
+        validate FILE as serve or sync would and print the effective settings
+  -for string
+        command whose flags the file is checked against: serve or sync (default "serve")
+  -json
+        print JSON
+.fi

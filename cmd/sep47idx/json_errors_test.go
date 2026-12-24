@@ -65,11 +65,13 @@ func TestEveryCommandRejectsAnUnknownFlagAsJSON(t *testing.T) {
 // without one, so a new command cannot skip the check.
 func failuresPastFlags(t *testing.T) map[string][][]string {
 	missingWasm := filepath.Join(t.TempDir(), "missing.wasm")
+	missingConfig := filepath.Join(t.TempDir(), "missing.json")
 	return map[string][][]string{
 		"backup":      {{"--json"}},
 		"bootstrap":   {{"--json"}},
 		"check":       {{"--sample", "0", "--json"}},
 		"completion":  {{"--json"}, {"powershell", "--json"}},
+		"config":      {{"--json"}, {"check", "--json"}, {"check", missingConfig, "--json"}},
 		"contract":    {{"not-a-contract", "--json"}},
 		"diff":        {{"--json"}},
 		"doctor":      {{"extra", "--json"}},
@@ -81,12 +83,14 @@ func failuresPastFlags(t *testing.T) map[string][][]string {
 		"migrate":     {{"--json"}, {"--status", "--dry-run", "--json"}},
 		"phase0":      {{"--max-wasm-bytes", "0", "--json"}},
 		"query":       {{"--limit", "0", "--json"}},
+		"rules":       {{"--json"}, {"check", filepath.Join(t.TempDir(), "missing.json"), "--json"}},
 		"seed":        {{"--json"}},
 		"serve":       {{"--wait-for-db", "-1s", "--json"}},
 		"stats":       {{"extra", "--json"}},
 		"sync":        {{"--start-ledger", "9", "--stop-ledger", "5", "--json"}, {"--max-wasm-bytes", "0", "--json"}},
 		"version":     {{"extra", "--json"}},
 		"wasm":        {{"not-a-hash", "--json"}},
+		"watch":       {{"--contract", "not-a-contract", "--json"}},
 	}
 }
 

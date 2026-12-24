@@ -12,7 +12,7 @@ import (
 // go.mod. It is named in ErrUnknownXDR messages so an operator knows which
 // version could not decode a new protocol. TestPinnedSDKVersionMatchesGoMod
 // keeps it in step with go.mod.
-const PinnedSDKVersion = "v0.8.0"
+const PinnedSDKVersion = "v0.9.0"
 
 // ErrUnknownXDR means a ledger's metadata is valid base64 within limits but
 // the pinned XDR decoder rejects it. In practice that is a protocol upgrade
