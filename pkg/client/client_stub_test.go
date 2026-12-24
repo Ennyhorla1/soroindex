@@ -72,7 +72,9 @@ func TestEveryMethodSuccessAndErrorPaths(t *testing.T) {
 		})
 		t.Run(name+" reports status and body when the error is not JSON", func(t *testing.T) {
 			srv, _ := stubServer(t, 502, "bad gateway")
-			err := call(context.Background(), NewClient(srv.URL))
+			// One attempt: this checks how a 5xx is reported, not the
+			// retries (#366), which client_test.go covers.
+			err := call(context.Background(), NewClient(srv.URL, WithRetry(RetryConfig{MaxAttempts: 1})))
 			if err == nil || !strings.Contains(err.Error(), "HTTP 502") || !strings.Contains(err.Error(), "bad gateway") {
 				t.Fatalf("got %v", err)
 			}
@@ -345,6 +347,9 @@ func TestIteratorsFollowCursorsToTheEnd(t *testing.T) {
 
 func TestIteratorsStopAndReportErrors(t *testing.T) {
 	ctx := context.Background()
+	// The second page is a 500. One attempt: this checks how the iterator
+	// stops on an error, not the retries (#366), which client_test.go covers.
+	noRetry := WithRetry(RetryConfig{MaxAttempts: 1})
 	check := func(t *testing.T, next func() bool, errf func() error) {
 		t.Helper()
 		if !next() {
@@ -363,17 +368,17 @@ func TestIteratorsStopAndReportErrors(t *testing.T) {
 	}
 	t.Run("ContractsIterator", func(t *testing.T) {
 		srv, _ := pagedServer(t, "p2")
-		it := NewClient(srv.URL).ContractsIterator(ctx, ContractsFilter{Limit: 1})
+		it := NewClient(srv.URL, noRetry).ContractsIterator(ctx, ContractsFilter{Limit: 1})
 		check(t, it.Next, it.Err)
 	})
 	t.Run("HistoryIterator", func(t *testing.T) {
 		srv, _ := pagedServer(t, "p2")
-		it := NewClient(srv.URL).HistoryIterator(ctx, "C", 1)
+		it := NewClient(srv.URL, noRetry).HistoryIterator(ctx, "C", 1)
 		check(t, it.Next, it.Err)
 	})
 	t.Run("SEPsIterator", func(t *testing.T) {
 		srv, _ := pagedServer(t, "p2")
-		it := NewClient(srv.URL).SEPsIterator(ctx, SEPsFilter{Limit: 1})
+		it := NewClient(srv.URL, noRetry).SEPsIterator(ctx, SEPsFilter{Limit: 1})
 		check(t, it.Next, it.Err)
 	})
 }
