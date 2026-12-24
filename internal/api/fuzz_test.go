@@ -520,6 +520,8 @@ func routeSchema(pattern, body string) string {
 		return "contract-history"
 	case "GET /v1/wasm/{hash}":
 		return "wasm-detail"
+	case "GET /v1/networks":
+		return "networks"
 	case "GET /v1/seps":
 		return "sep-page"
 	case "GET /v1/stats":

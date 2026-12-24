@@ -92,6 +92,18 @@
   `-wal` file it fails with `wal_unavailable` (`store.ErrReadOnlyNoWAL`),
   which `--wait-for-db` retries. The systemd serve unit uses `ReadOnlyPaths=`
   (#272).
+- Add `GET /v1/networks`, which lists every network a server serves with its
+  passphrase, last synced ledger and parser version. It takes no parameters,
+  works without `network` on a multi-network server, and reads only the stores
+  (#332).
+- Add `--csv` and `--markdown` to `sep47idx gap`. Both carry the inferred
+  label and the ruleset version in every row (#333).
+- Show `live_until_ledger` and the current version's creating transaction and
+  source account in `sep47idx contract`, in human and `--json` output; unknown
+  values are `unknown` or `null` (#334).
+- Add a 95% Wilson interval for the testnet by-hash declaration rate
+  (`wilson95_by_hash`) beside the by-contract one in the summary JSON and
+  `ADOPTION.md` (#335).
 - Add `TestSyncSurvivesSIGKILL` (build tag `killresume`, `make kill-resume`),
   run nightly by the `integration` workflow. It builds `sep47idx` and
   `scripts/fakerpc`, kills `sync` with SIGKILL at 50 or more random moments

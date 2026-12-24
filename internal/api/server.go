@@ -10,13 +10,16 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Soroban-CII/soroindex/internal/config"
 	"github.com/Soroban-CII/soroindex/internal/match"
 	"github.com/Soroban-CII/soroindex/internal/rpc"
 	"github.com/Soroban-CII/soroindex/internal/store"
+	"github.com/Soroban-CII/soroindex/pkg/sepmeta"
 	"github.com/Soroban-CII/soroindex/report"
 	"github.com/Soroban-CII/soroindex/rules"
 )
@@ -141,6 +144,7 @@ func New(o Options) (*Server, error) {
 	limiter := newIPLimiter()
 	s := &Server{options: o, versions: versions, rules: loaded, mux: http.NewServeMux(), backends: o.Networks, limiter: limiter}
 	s.mux.HandleFunc("GET /v1/health", s.health)
+	s.mux.HandleFunc("GET /v1/networks", s.networks)
 	s.mux.HandleFunc("GET /v1/contracts", s.contracts)
 	s.mux.HandleFunc("GET /contracts", s.contracts)
 	s.mux.HandleFunc("GET /v1/contracts/{id}", s.contract)
@@ -200,6 +204,26 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) (string, strin
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid query")
 		return "", ""
+	}
+	if r.URL.Path == "/v1/networks" {
+		// Network discovery spans every backend, so it takes no network
+		// parameter and must work before a client knows any network name.
+		// No network is chosen, so it is limited by --rate-limit in a
+		// window of its own (scope "", which no network name can be) and
+		// reported under no network.
+		if r.URL.RawQuery != "" {
+			writeError(w, http.StatusBadRequest, "bad_request", "networks takes no query parameters")
+			return "", ""
+		}
+		if allowed, _, _ := s.limiter.allowN("", r.RemoteAddr, s.options.RateLimit, 1, time.Now()); !allowed {
+			w.Header().Set("Retry-After", "60")
+			writeError(w, http.StatusTooManyRequests, "rate_limited", "request limit exceeded")
+			return "", ""
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		s.mux.ServeHTTP(w, r.WithContext(ctx))
+		return r.Pattern, ""
 	}
 	network := ""
 	if values, ok := q["network"]; ok {
@@ -355,6 +379,52 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	}
 	if ok {
 		resp.LastProtocol = &proto
+	}
+	writeJSON(w, 200, resp)
+}
+
+// networkInfo describes one network a server serves.
+type networkInfo struct {
+	Network       string `json:"network"`
+	Passphrase    string `json:"passphrase"`
+	LastLedger    uint32 `json:"last_ledger"`
+	ParserVersion string `json:"parser_version"`
+}
+
+type networksResponse struct {
+	Networks []networkInfo `json:"networks"`
+}
+
+// networks lists every served network with its passphrase, the last ledger
+// its index has synced (0 before the first batch) and the parser version.
+// It reads only the stores, never the RPC, so it stays up when a node is down.
+func (s *Server) networks(w http.ResponseWriter, r *http.Request) {
+	names := make([]string, 0, len(s.backends))
+	for name := range s.backends {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	resp := networksResponse{Networks: make([]networkInfo, 0, len(names))}
+	for _, name := range names {
+		n, err := config.NetworkByName(name)
+		if err != nil {
+			writeError(w, 500, "internal", "unknown network configured")
+			return
+		}
+		state, err := s.backends[name].Store.State(r.Context(), store.KeyLastLedger)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			writeError(w, 500, "internal", "cannot read sync progress")
+			return
+		}
+		var last uint64
+		if state != "" {
+			last, err = strconv.ParseUint(state, 10, 32)
+			if err != nil {
+				writeError(w, 500, "internal", "invalid sync progress")
+				return
+			}
+		}
+		resp.Networks = append(resp.Networks, networkInfo{Network: name, Passphrase: n.Passphrase, LastLedger: uint32(last), ParserVersion: sepmeta.ParserVersion}) // #nosec G115 -- parsed with 32-bit bound
 	}
 	writeJSON(w, 200, resp)
 }

@@ -163,6 +163,8 @@ func finish(ctx context.Context, c ingest.RPC, census Census, population []strin
 		rate, w := StratifiedWilson(tallies)
 		s.DeclaresAny.ByContractWeighted = &rate
 		s.DeclaresAny.Wilson95 = &w
+		h := Wilson(s.DeclaresAny.ByHash.N, s.DeclaresAny.ByHash.Of)
+		s.DeclaresAny.Wilson95ByHash = &h
 	}
 	if census.Network == "mainnet" {
 		s.Decision = Decide(s.DeclaresAny.ByHash.Pct)

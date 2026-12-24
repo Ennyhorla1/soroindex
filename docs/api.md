@@ -114,8 +114,9 @@ from the JSON tag and the CSV media type, so a JSON tag never revalidates a CSV
 body or the reverse.
 
 Error responses carry no `ETag`. `/v1/health` (it reports the live RPC tip),
-`/v1/events/upgrades` (a stream) and `/v1/stats/history` (it serves report data
-built into the binary, which the index position does not track) are not tagged.
+`/v1/networks`, `/v1/events/upgrades` (a stream) and `/v1/stats/history` (it
+serves report data built into the binary, which the index position does not
+track) are not tagged.
 
 Captured from the test fixture server (`/v1/seps`, last ledger 100), not from
 testnet:
@@ -289,6 +290,7 @@ This section is generated from [openapi.yaml](openapi.yaml) (OpenAPI 3.1.0). Edi
 | `GET /v1/contracts/{id}` | Retrieve full detail for one contract |
 | `GET /v1/contracts/{id}/history` | Claims for every Wasm version of a contract |
 | `GET /v1/wasm/{hash}` | Parsed meta, claims, anomalies, and interface matches for one Wasm hash |
+| `GET /v1/networks` | Networks this server serves |
 | `GET /v1/seps` | Live contract counts per SEP number and trust tier |
 | `GET /v1/stats` | Stored adoption numbers, anomalies, and sync state |
 | `GET /v1/stats/toolchains` | Toolchain versions of the measured code, with declaration and SEP-41 match rates |
@@ -431,6 +433,21 @@ Errors stay JSON.
 | 400 | Invalid parameter or cursor | `Error` |
 | 404 | Resource not found | `Error` |
 | 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
+| 500 | Internal server error | `Error` |
+
+### `GET /v1/networks`
+
+Networks this server serves.
+
+Lists every served network with its passphrase, last synced ledger and
+parser version, sorted by network name. Takes no query parameters and
+does not need `network`, so a client of a multi-network server can
+call it first. Reads only the stores, never the RPC.
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Served networks | `Networks` |
+| 400 | Invalid parameter or cursor | `Error` |
 | 500 | Internal server error | `Error` |
 
 ### `GET /v1/seps`
@@ -1012,6 +1029,12 @@ Wasm hashes and contracts
 | `kind` | string: `wasm`, `wasm_ref`, `sac` | yes |  |
 | `exec_ref` | `ExecRef` or null | yes | CAP-85 executable reference; null unless kind is wasm_ref |
 
+#### `Networks`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `networks` | array of object | yes |  |
+
 #### `Error`
 
 | Field | Type | Required | Description |
@@ -1026,7 +1049,7 @@ Every error response has an `Error` body, `{"error":{"code":"...","message":"...
 | --- | --- | --- |
 | 400 | Invalid parameter or cursor | every endpoint |
 | 404 | Resource not found | `GET /v1/contracts/{id}`, `GET /v1/contracts/{id}/history`, `GET /v1/wasm/{hash}` |
-| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | every endpoint |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `GET /v1/contracts`, `GET /contracts`, `GET /v1/contracts/{id}`, `GET /v1/contracts/{id}/history`, `GET /v1/wasm/{hash}`, `GET /v1/seps`, `GET /v1/stats`, `GET /v1/stats/toolchains`, `GET /v1/stats/history`, `GET /v1/rules`, `GET /v1/health`, `GET /v1/events/upgrades` |
 | 500 | Internal server error | every endpoint |
 | 503 | The RPC tip cannot be read, or is behind the index | `GET /v1/health` |
 

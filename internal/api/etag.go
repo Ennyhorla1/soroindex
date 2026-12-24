@@ -21,7 +21,7 @@ func etagEligible(path string) bool {
 	// /v1/stats/history comes from report data built into the binary, which
 	// the index position a tag hashes does not track: a new release could
 	// change the body under an unchanged tag.
-	case "/v1/health", "/v1/events/upgrades", "/v1/stats/history":
+	case "/v1/health", "/v1/networks", "/v1/events/upgrades", "/v1/stats/history":
 		return false
 	}
 	return path == "/contracts" || strings.HasPrefix(path, "/v1/")

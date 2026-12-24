@@ -15,6 +15,7 @@ Every JSON response the HTTP API sends has a published [JSON Schema](https://jso
 | [`stats-history.schema.json`](schemas/stats-history.schema.json) | `GET /v1/stats/history` |
 | [`rules.schema.json`](schemas/rules.schema.json) | `GET /v1/rules` |
 | [`health.schema.json`](schemas/health.schema.json) | `GET /v1/health` |
+| [`networks.schema.json`](schemas/networks.schema.json) | `GET /v1/networks` |
 | [`version-change.schema.json`](schemas/version-change.schema.json) | the `data` of each `GET /v1/events/upgrades` event |
 | [`error.schema.json`](schemas/error.schema.json) | every 4xx and 5xx response |
 

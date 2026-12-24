@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://soroban-cii.github.io/soroindex/latest/schemas/networks.schema.json",
+  "title": "Networks",
+  "description": "soroindex API response: GET /v1/networks. Generated alongside docs/openapi.yaml components.schemas.Networks and checked against it, and against every golden snapshot and fuzzed response, by go test.",
+  "type": "object",
+  "required": [
+    "networks"
+  ],
+  "properties": {
+    "networks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "network",
+          "passphrase",
+          "last_ledger",
+          "parser_version"
+        ],
+        "properties": {
+          "network": {
+            "type": "string",
+            "enum": [
+              "mainnet",
+              "testnet"
+            ]
+          },
+          "passphrase": {
+            "type": "string"
+          },
+          "last_ledger": {
+            "type": "integer",
+            "description": "Last ledger the index has synced; 0 before the first batch.",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "parser_version": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

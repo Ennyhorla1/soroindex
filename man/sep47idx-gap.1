@@ -11,6 +11,8 @@ list contracts that match a SEP's interface but declare nothing (inferred)
 Usage of gap:
   -config string
         path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
+  -csv
+        print CSV: a header row, then one row per contract with the inferred label and ruleset version
   -cursor string
         opaque continuation cursor
   -db string
@@ -19,6 +21,8 @@ Usage of gap:
         print JSON (env SEP47IDX_JSON)
   -limit int
         page size, 1..500 (with --outreach: maximum Wasm hashes) (default 50)
+  -markdown
+        print a Markdown table with the inferred label and ruleset version
   -network string
         network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK) (default "testnet")
   -outreach
