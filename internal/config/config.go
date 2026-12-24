@@ -107,7 +107,12 @@ func (c Common) RedactedRPCURL() string {
 	}
 	return strings.Join(urls, ",")
 }
-}
+
+// urlList implements flag.Value.
+type urlList []string
+
+func (l *urlList) String() string     { return strings.Join(*l, ",") }
+func (l *urlList) Set(s string) error { *l = append(*l, strings.Split(s, ",")...); return nil }
 
 // commonRaw holds flag values before resolution.
 type commonRaw struct {
