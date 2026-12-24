@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `sync` no longer stops when a load-balanced RPC routes `getLedgers` to a
+  node a ledger or two behind the one that answered `getLatestLedger`. The
+  node's `-32600` answer is marked `ingest.ErrLedgerOutOfRange`; the loop
+  logs `rpc node behind the tip`, waits a second and rechecks the window, up
+  to five times in a row, and writes nothing meanwhile. A real retention gap
+  is still `ErrRetentionGap`, and other RPC errors are not retried. This was
+  the nightly `follow-testnet` failure of 17 and 23 December 2026.
 - Add `sep47idx completion bash|zsh|fish`. The script is built from the
   command table and each command's own flag set, completes every command and
   flag plus the values of `--network`, `--tier` and `--kind`, and is tested by
