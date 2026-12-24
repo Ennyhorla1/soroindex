@@ -74,6 +74,8 @@ type serveConf struct {
 	Addr              string         `json:"addr"`
 	RateLimit         int            `json:"rate_limit"`
 	NetworkRateLimits map[string]int `json:"network_rate_limits,omitempty"`
+	MaxStreams        int            `json:"max_streams"`
+	MaxStreamsPerIP   int            `json:"max_streams_per_ip"`
 	CORSOrigins       []string       `json:"cors_allowed_origins"`
 	Metrics           bool           `json:"metrics"`
 	ReadHeaderTimeout string         `json:"read_header_timeout"`
@@ -215,7 +217,7 @@ func checkConfig(path, target string) (effectiveConfig, error) {
 			return eff, err
 		}
 		eff.Serve = &serveConf{
-			Addr: *sv.addr, RateLimit: *sv.rate, NetworkRateLimits: networkLimits, CORSOrigins: origins, Metrics: *sv.metrics,
+			Addr: *sv.addr, RateLimit: *sv.rate, NetworkRateLimits: networkLimits, MaxStreams: *sv.maxStreams, MaxStreamsPerIP: *sv.maxStreamsPerIP, CORSOrigins: origins, Metrics: *sv.metrics,
 			ReadHeaderTimeout: sv.readHeaderTimeout.String(), ReadTimeout: sv.readTimeout.String(),
 			WriteTimeout: sv.writeTimeout.String(), IdleTimeout: sv.idleTimeout.String(),
 			MaxHeaderBytes: *sv.maxHeaderBytes, WaitForDB: sv.waitForDB.String(), CacheMaxAge: sv.cacheMaxAge.String(),
@@ -315,6 +317,8 @@ func (e effectiveConfig) text() string {
 			}
 			line("network-rate-limit", strings.Join(names, ","))
 		}
+		line("max-streams", s.MaxStreams)
+		line("max-streams-per-ip", s.MaxStreamsPerIP)
 		line("cors-allowed-origins", strings.Join(s.CORSOrigins, ","))
 		line("metrics", s.Metrics)
 		line("cache-max-age", s.CacheMaxAge)

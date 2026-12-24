@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Soroban-CII/soroindex/internal/config"
@@ -66,6 +67,11 @@ type Options struct {
 	// (phase0.ReadHistory). nil uses report.FS, the report committed with
 	// this build, so the history a server reports is the one it shipped.
 	ReportFS fs.FS
+	// MaxStreams caps the open GET /v1/events/upgrades streams in the whole
+	// process and MaxStreamsPerIP caps them per peer IP; a request over a cap
+	// gets 429 rate_limited. 0 turns a cap off.
+	MaxStreams      int
+	MaxStreamsPerIP int
 }
 
 // Server is an HTTP handler with bounded request contexts.
@@ -77,6 +83,18 @@ type Server struct {
 	limiter  *ipLimiter
 	backends map[string]Backend
 	metrics  metrics
+	streams  streamSet
+	// closing is closed by CloseStreams; open streams end when they see it.
+	closing      chan struct{}
+	closeStreams sync.Once
+}
+
+// CloseStreams ends every open upgrade stream and makes new ones end at once.
+// The serve command calls it when the HTTP server starts shutting down, since
+// http.Server.Shutdown waits for handlers and a stream never returns by
+// itself. It is safe to call more than once.
+func (s *Server) CloseStreams() {
+	s.closeStreams.Do(func() { close(s.closing) })
 }
 
 type backendKey struct{}
@@ -97,6 +115,9 @@ func backendFrom(ctx context.Context) Backend {
 
 // New refuses writable stores so serving cannot migrate or modify the index.
 func New(o Options) (*Server, error) {
+	if o.MaxStreams < 0 || o.MaxStreamsPerIP < 0 {
+		return nil, errors.New("api: stream caps must not be negative")
+	}
 	if o.RateLimit < 0 {
 		return nil, errors.New("api: rate-limit must not be negative")
 	}
@@ -147,7 +168,7 @@ func New(o Options) (*Server, error) {
 		return nil, err
 	}
 	limiter := newIPLimiter()
-	s := &Server{options: o, versions: versions, rules: loaded, mux: http.NewServeMux(), backends: o.Networks, limiter: limiter}
+	s := &Server{options: o, versions: versions, rules: loaded, mux: http.NewServeMux(), backends: o.Networks, limiter: limiter, closing: make(chan struct{})}
 	for _, rt := range s.routes() {
 		s.mux.HandleFunc(rt.pattern, rt.handler)
 	}
@@ -559,6 +580,14 @@ func (s *Server) upgradesSSE(w http.ResponseWriter, r *http.Request) {
 
 	b := backendFrom(r.Context())
 
+	ip := peerIP(r.RemoteAddr)
+	if !s.streams.acquire(ip, s.options.MaxStreams, s.options.MaxStreamsPerIP) {
+		w.Header().Set("Retry-After", "5")
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many open streams")
+		return
+	}
+	defer s.streams.release(ip)
+
 	// Set SSE headers.
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", cacheNoStore)
@@ -590,6 +619,8 @@ func (s *Server) upgradesSSE(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-s.closing:
 			return
 		case <-ticker.C:
 			changes, err := b.Store.VersionChangesFiltered(ctx, lastSentLedger, 1000, filter)

@@ -483,3 +483,54 @@ func TestOpenReadOnlyWithWait(t *testing.T) {
 		}
 	})
 }
+
+// streamHandler holds every request open until CloseStreams, like the upgrade
+// stream does, so shutdown can only finish quickly if serveHTTP calls it.
+type streamHandler struct {
+	closing chan struct{}
+	started chan struct{}
+}
+
+func (h *streamHandler) CloseStreams() { close(h.closing) }
+
+func (h *streamHandler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusOK)
+	w.(http.Flusher).Flush()
+	h.started <- struct{}{}
+	<-h.closing
+}
+
+func TestServeShutdownEndsOpenStreams(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := &streamHandler{closing: make(chan struct{}), started: make(chan struct{}, 1)}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- serveHTTP(ctx, listener, handler, 5*time.Second, 20*time.Second, 20*time.Second, 60*time.Second, 16<<10)
+	}()
+	go func() {
+		resp, err := http.Get("http://" + listener.Addr().String() + "/")
+		if err == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+		}
+	}()
+	<-handler.started
+	start := time.Now()
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("shutdown error: %v", err)
+		}
+	case <-time.After(8 * time.Second):
+		t.Fatal("serve did not stop within the shutdown timeout with a stream open")
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("shutdown took %v with one open stream, want well under the 10 s timeout", d)
+	}
+}

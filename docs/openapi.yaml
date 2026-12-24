@@ -422,7 +422,10 @@ paths:
         before the stream starts, like every other query parameter, and apply to a
         resumed stream exactly as to a new one. Events of one ledger are never split
         across reads, so resuming after the last `id` received loses nothing.
-        Connection limits and idle timeouts follow the server's settings.
+        Connection limits and idle timeouts follow the server's settings. The server caps
+        the open streams in total (`--max-streams`, default 1000) and per peer IP
+        (`--max-streams-per-ip`, default 20); a request over a cap gets 429 `rate_limited`
+        with `Retry-After: 5`. On shutdown every open stream ends.
       parameters:
         - $ref: "#/components/parameters/since"
         - $ref: "#/components/parameters/upgradeContract"
