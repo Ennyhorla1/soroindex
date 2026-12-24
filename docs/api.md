@@ -69,7 +69,17 @@ version; restart paging without a cursor`. Drop the cursor and start again. An
 edited or malformed cursor, including one whose checksum fails, answers `400`
 with only `invalid cursor`. The checksum catches edits and corruption; it is not a
 secret, and a cursor holds nothing but a public contract ID. Contract history
-cursors have their own format and are not covered by this stamp.
+cursors have their own format and are not covered by this stamp. A bad history
+or `/v1/seps` cursor answers `400` `bad_request` with `invalid identifier, filter
+or cursor`.
+
+Use a cursor only to fetch the next page of the query that returned it, and do
+not store it for later: an upgrade can invalidate it at any time, so be ready to
+restart from the first page. The server does not check that the filters are
+unchanged. A `/v1/contracts` cursor sent with different filters is accepted and
+returns only the matches that sort after its contract ID, silently skipping the
+rest.
+
 `last_protocol` (in `/v1/health` and `/v1/stats`) is the protocol version the
 last indexed ledger closed under. It is `null` until a sync batch records one, so
 a seed-only index reports `null`. The other health fields keep their meaning.

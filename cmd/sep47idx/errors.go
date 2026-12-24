@@ -94,5 +94,16 @@ func newFlagSet(name string, stderr io.Writer, jsonMode bool) *flag.FlagSet {
 	} else {
 		fs.SetOutput(stderr)
 	}
+	return track(fs)
+}
+
+// onFlagSet observes each command's flag set. Only tests replace it, to check
+// that -h lists every flag the command registered.
+var onFlagSet = func(*flag.FlagSet) {}
+
+// track hands fs to onFlagSet and returns it. Every command flag set goes
+// through it, so none escapes the help test.
+func track(fs *flag.FlagSet) *flag.FlagSet {
+	onFlagSet(fs)
 	return fs
 }

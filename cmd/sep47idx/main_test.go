@@ -3,7 +3,10 @@ package main
 import (
 	"bytes"
 	"errors"
+	"flag"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -53,6 +56,39 @@ func TestAllBuiltCommandsAreRegistered(t *testing.T) {
 		if _, ok := commands[name]; !ok {
 			t.Errorf("command %s missing on %s/%s", name, runtime.GOOS, runtime.GOARCH)
 		}
+	}
+}
+
+func TestEveryCommandAcceptsHelp(t *testing.T) {
+	t.Setenv("SEP47IDX_JSON", "")
+	var sets []*flag.FlagSet
+	onFlagSet = func(fs *flag.FlagSet) { sets = append(sets, fs) }
+	t.Cleanup(func() { onFlagSet = func(*flag.FlagSet) {} })
+
+	names := make([]string, 0, len(commands))
+	for name := range commands {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+
+	for _, name := range names {
+		t.Run(name+" exits 0 on -h and lists every flag", func(t *testing.T) {
+			sets = nil
+			var out, errb bytes.Buffer
+			if code := run([]string{name, "-h"}, &out, &errb); code != exitOK {
+				t.Fatalf("exit code = %d, want %d; stderr = %q", code, exitOK, errb.String())
+			}
+			if len(sets) != 1 {
+				t.Fatalf("tracked %d flag sets, want 1: build it with newFlagSet or track", len(sets))
+			}
+			help := out.String() + errb.String()
+			sets[0].VisitAll(func(f *flag.Flag) {
+				line := regexp.MustCompile(`(?m)^  -` + regexp.QuoteMeta(f.Name) + `(\s|$)`)
+				if !line.MatchString(help) {
+					t.Errorf("help does not list -%s:\n%s", f.Name, help)
+				}
+			})
+		})
 	}
 }
 
