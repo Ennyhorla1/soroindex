@@ -59,6 +59,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	name := args[0]
+	if name == "--version" {
+		return commands["version"].run(nil, stdout, stderr)
+	}
 	if name == "-h" || name == "--help" || name == "help" {
 		if _, err := io.WriteString(stdout, usage()); err != nil {
 			return exitError

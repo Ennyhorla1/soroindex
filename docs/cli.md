@@ -1281,6 +1281,8 @@ exit 1
 
 `--json` prints the same checks:
 
+Healthy index, captured on 24 November 2026 from a linux/amd64 build (Go 1.27.3):
+
 ```text
 $ ./sep47idx doctor --json --network testnet --db testnet.db --rpc-url https://soroban-testnet.stellar.org
 {
@@ -1293,7 +1295,31 @@ $ ./sep47idx doctor --json --network testnet --db testnet.db --rpc-url https://s
       "status": "pass",
       "detail": "embedded rule files load and validate"
     },
-...
+    {
+      "name": "database",
+      "status": "pass",
+      "detail": "testnet.db opens read-only and records the testnet network passphrase"
+    },
+    {
+      "name": "integrity",
+      "status": "pass",
+      "detail": "PRAGMA quick_check reports ok"
+    },
+    {
+      "name": "sync_state",
+      "status": "pass",
+      "detail": "last_ledger is 5899112"
+    },
+    {
+      "name": "rpc",
+      "status": "pass",
+      "detail": "https://soroban-testnet.stellar.org serves testnet at ledger 5899114"
+    },
+    {
+      "name": "lag",
+      "status": "pass",
+      "detail": "2 ledgers behind the RPC tip"
+    },
     {
       "name": "disk",
       "status": "pass",
@@ -1302,6 +1328,67 @@ $ ./sep47idx doctor --json --network testnet --db testnet.db --rpc-url https://s
   ]
 }
 ```
+
+Index with lag, same run environment, `--max-lag 1`:
+
+```text
+$ ./sep47idx doctor --json --network testnet --db testnet.db --rpc-url https://soroban-testnet.stellar.org --max-lag 1
+{
+  "ok": false,
+  "network": "testnet",
+  "db": "testnet.db",
+  "checks": [
+    {
+      "name": "rules",
+      "status": "pass",
+      "detail": "embedded rule files load and validate"
+    },
+    {
+      "name": "database",
+      "status": "pass",
+      "detail": "testnet.db opens read-only and records the testnet network passphrase"
+    },
+    {
+      "name": "integrity",
+      "status": "pass",
+      "detail": "PRAGMA quick_check reports ok"
+    },
+    {
+      "name": "sync_state",
+      "status": "pass",
+      "detail": "last_ledger is 5899112"
+    },
+    {
+      "name": "rpc",
+      "status": "pass",
+      "detail": "https://soroban-testnet.stellar.org serves testnet at ledger 5899120"
+    },
+    {
+      "name": "lag",
+      "status": "fail",
+      "detail": "8 ledgers behind",
+      "fix": "check that the follow process is running and advancing, not only that health is green"
+    },
+    {
+      "name": "disk",
+      "status": "pass",
+      "detail": ". has 37832 MiB free"
+    }
+  ]
+}
+```
+
+**Check names explained:**
+
+| Name | What it checks |
+| --- | --- |
+| `rules` | The embedded SEP rule files (e.g. `sep-0041.json`) parse without error. A failure here means the binary is corrupted; reinstall. |
+| `database` | The SQLite file opens read-only and its `network_passphrase` matches `--network`. A missing file or a wrong network are distinct fix paths. |
+| `integrity` | `PRAGMA quick_check(1)` runs one consistency pass. It catches page-level corruption without reading the whole file. |
+| `sync_state` | `sync_state.last_ledger` exists and is a valid ledger number. A missing value means no sync has ever run. |
+| `rpc` | The RPC endpoint is reachable and reports the same network passphrase. A wrong passphrase means the URL points at the wrong network. |
+| `lag` | `latest_ledger − last_ledger`. With `--max-lag 0` (default) this never fails; with `--max-lag N` it fails when the gap exceeds N ledgers. |
+| `disk` | The filesystem holding the database has at least `--min-free-mb` (default 100) MiB free. |
 
 ## export
 
