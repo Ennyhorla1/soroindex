@@ -189,6 +189,43 @@ Record blockers and ownership. Keep security reports private through the route
 in SECURITY.md. Merge only after review and required CI checks; acknowledge
 when a review will take longer than expected.
 
+### Merge gate
+
+`.github/workflows/merge-gate.yml` posts an `auto-merge` commit status on every
+open pull request and merges one, with a merge commit, when both hold:
+
+- **Every check passed.** Each check in `required_checks` of
+  `.github/merge-gate.json` ran on the head commit as a GitHub Actions check run
+  and succeeded, and no other check run failed, was cancelled or is still
+  running. Checks in `advisory_checks` never block (the list starts empty).
+- **An approver approved.** Either an approving review on the head commit from a
+  login in `approvers`, or a comment whose whole body is `/approve` from one of
+  them, written after the head commit's committer date **and** after the first
+  check run on that commit started. The committer date can be backdated by
+  whoever pushed; the check-run time is GitHub's, so an approval written before
+  the newest code was tested never counts. A new push needs a new `/approve`.
+
+A pull request that changes `.github/` or `scripts/mergegate/` gets the same
+checks and a success status once approved, but the gate never merges it: merge
+it by hand. Drafts and pull requests with conflicts wait.
+
+The gate runs from the default branch only (`workflow_run`, `issue_comment`,
+a 20-minute `schedule`, `workflow_dispatch`); there is no `pull_request_target`.
+Its rules are `scripts/mergegate/gate.go`, tested by the `merge-gate-self-test`
+job. To see what it would do without changing anything:
+
+```
+GH_TOKEN=$(gh auth token) go run ./scripts/mergegate -all -dry-run -repo Soroban-CII/soroindex
+```
+
+GitHub's own rules still apply. If branch protection requires an approving
+review, a `/approve` comment alone cannot merge: GitHub refuses and the gate
+sets `auto-merge` to `error` with GitHub's reason. Either approve with a review,
+or set required approvals to 0 and make `auto-merge` a required check, so the
+gate's status carries the approval. Merges made with `GITHUB_TOKEN` do not start
+the push workflows on `main`; add a `MERGE_GATE_TOKEN` secret (a GitHub App or
+fine-grained token with contents, pull requests and statuses write) to fix that.
+
 ## Monthly
 
 1. Read the current SEP-41 and SEP-47 texts in `stellar/stellar-protocol`

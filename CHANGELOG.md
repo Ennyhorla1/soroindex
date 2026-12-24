@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add the merge gate (`.github/workflows/merge-gate.yml`, `scripts/mergegate`).
+  It posts an `auto-merge` status on open pull requests and merges one with a
+  merge commit once every check passed and an approver in
+  `.github/merge-gate.json` approved: a review on the head commit, or a bare
+  `/approve` written after the head commit and its first check run. Changes to
+  `.github/` or the gate are never merged automatically. No
+  `pull_request_target`. CI gains `merge-gate-self-test`, and `security` gains
+  `malware-scan` (ClamAV, with a retrying install and signature download).
+  See MAINTAINING.md, "Merge gate".
 - `sync` no longer stops when a load-balanced RPC routes `getLedgers` to a
   node a ledger or two behind the one that answered `getLatestLedger`. The
   node's `-32600` answer is marked `ingest.ErrLedgerOutOfRange`; the loop
