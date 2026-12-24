@@ -104,6 +104,14 @@
 - Add a 95% Wilson interval for the testnet by-hash declaration rate
   (`wilson95_by_hash`) beside the by-contract one in the summary JSON and
   `ADOPTION.md` (#335).
+- Add `sync --until-ledger N`: stop after committing ledger N and exit 0. The
+  last batch is trimmed so nothing past N is written. It cannot be combined with
+  `--follow` or `--stop-ledger`, and N must not be below `last_ledger` (#337).
+- `sync`, `backup` and `phase0` now handle SIGTERM as well as SIGINT. A signalled
+  `sync` stops with its index consistent and exits 0 (#338).
+- Migration 0010 indexes `contract_versions (from_ledger, contract_id)`, which
+  the upgrade stream reads by range (#336).
+- Raise the `pkg/client` coverage threshold to 85% (#339).
 - Add `TestSyncSurvivesSIGKILL` (build tag `killresume`, `make kill-resume`),
   run nightly by the `integration` workflow. It builds `sep47idx` and
   `scripts/fakerpc`, kills `sync` with SIGKILL at 50 or more random moments

@@ -15,6 +15,6 @@
   "internal/rpc": 88.7,
   "internal/store": 75.0,
   "internal/sync": 77.2,
-  "pkg/client": 70.7,
+  "pkg/client": 85.0,
   "pkg/sepmeta": 95.9
 }

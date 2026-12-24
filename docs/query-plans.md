@@ -45,6 +45,7 @@ fixture before timing anything, so the plans hold at 1M contracts too.
 | `tier=protocol` | `Contracts` | 1 | `sqlite_autoindex_contracts_1` |
 | `GET /v1/contracts/{id}`, `sep47idx contract` | `Contract` | 6 | contracts, sync_state, contract_versions, wasm_claims, interface_matches and verifications primary keys |
 | `GET /v1/contracts/{id}/history`, `contract --history` | `HistoryPage` | 6 per version | the same primary keys |
+| `GET /v1/events/upgrades` (upgrade stream replay) | `VersionChanges` | 1 | `idx_versions_from_ledger`, `sqlite_autoindex_contracts_1` |
 | `GET /v1/wasm/{hash}`, `sep47idx wasm` | `Wasm` | 6 | wasm, sync_state, wasm_claims, parse_anomalies and interface_matches primary keys, `idx_contracts_hash` |
 | `GET /v1/seps` | `SEPs` | 2 | `sqlite_autoindex_wasm_claims_1`, `idx_matches_sep`, `idx_contracts_hash`, `sqlite_autoindex_verifications_1`, `idx_claims_sep` |
 | `GET /v1/stats`, `sep47idx stats` | `Stats` | 14 | `sqlite_autoindex_wasm_1`, `sqlite_autoindex_wasm_claims_1`, `idx_matches_sep`, `idx_contracts_hash` where each applies |
@@ -101,3 +102,37 @@ Checked on 20 November 2026: changing the catalog predicate to
 `plan does not use idx_claims_sep` and the actual plan
 (`SEARCH wc EXISTS USING COVERING INDEX sqlite_autoindex_wasm_claims_1 (wasm_hash=?)`).
 The change was reverted.
+
+## `contract_versions` ranges (history and the upgrade stream)
+
+`HistoryPage` already reads through the primary key
+(`contract_id, from_ledger`). `VersionChanges`, which replays the upgrade
+stream, ranges over `from_ledger` alone, so no index served it.
+
+Before migration 0010:
+
+```text
+SCAN c
+SEARCH cv USING INDEX sqlite_autoindex_contract_versions_1 (contract_id=? AND from_ledger>?)
+USE TEMP B-TREE FOR ORDER BY
+```
+
+After `0010_versions_from_ledger_index.sql`
+(`contract_versions (from_ledger, contract_id)`):
+
+```text
+SEARCH cv USING INDEX idx_versions_from_ledger (from_ledger>?)
+SEARCH c USING INDEX sqlite_autoindex_contracts_1 (contract_id=?)
+SEARCH prev USING INDEX sqlite_autoindex_contract_versions_1 (contract_id=?) LEFT-JOIN
+```
+
+Timings from
+`go test ./internal/store -run '^$' -bench BenchmarkVersionReads -benchtime 200x`
+on 100,000 contracts with two versions each (AMD Ryzen 3 3250U, WSL2, a shared
+machine under load, so treat them as orders of magnitude):
+
+| Read | p50 before | p95 before | p50 after | p95 after |
+| --- | --- | --- | --- | --- |
+| `VersionChanges`, 100 recent changes | 433.5 ms | 824.4 ms | 0.58 ms | 1.08 ms |
+| `VersionChanges`, past the newest ledger | 432.3 ms | 1410 ms | 0.21 ms | 0.64 ms |
+| `HistoryPage` (plan unchanged) | 0.37 ms | 0.58 ms | 0.45 ms | 0.83 ms |

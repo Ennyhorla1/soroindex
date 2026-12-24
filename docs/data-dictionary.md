@@ -47,6 +47,7 @@ Indexes:
 
 ```sql
 CREATE INDEX idx_versions_current ON contract_versions (contract_id) WHERE to_ledger IS NULL;
+CREATE INDEX idx_versions_from_ledger ON contract_versions (from_ledger, contract_id);
 ```
 
 Triggers:

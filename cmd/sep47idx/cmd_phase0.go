@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Soroban-CII/soroindex/internal/clierr"
@@ -101,7 +102,7 @@ func runPhase0(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, jsonMode, "phase0", err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	// Refuse to measure one network while talking to another.

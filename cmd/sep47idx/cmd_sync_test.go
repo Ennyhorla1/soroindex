@@ -130,6 +130,57 @@ func TestSyncCLIRejectsInvalidFlagsBeforeNetwork(t *testing.T) {
 	}
 }
 
+func TestSyncCLIUntilLedger(t *testing.T) {
+	t.Run("rejects invalid combinations before the network", func(t *testing.T) {
+		for _, args := range [][]string{
+			{"--until-ledger", "0"},
+			{"--until-ledger", "4294967296"},
+			{"--until-ledger", "10", "--follow"},
+			{"--until-ledger", "10", "--stop-ledger", "10"},
+			{"--until-ledger", "5", "--start-ledger", "10"},
+		} {
+			var out, errb bytes.Buffer
+			if code := runSync(args, &out, &errb); code != exitError {
+				t.Fatalf("%v accepted", args)
+			}
+		}
+	})
+	t.Run("stops at N and exits 0", func(t *testing.T) {
+		server := syncRPC(t, 1)
+		db := filepath.Join(t.TempDir(), "testnet.db")
+		var out, errb bytes.Buffer
+		if code := run([]string{"sync", "--db", db, "--rpc-url", server.URL, "--start-ledger", "10", "--until-ledger", "10"}, &out, &errb); code != exitOK {
+			t.Fatalf("exit %d: %s", code, errb.String())
+		}
+		s, err := store.Open(context.Background(), db, store.Options{Passphrase: config.Testnet.Passphrase, ReadOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = s.Close() }()
+		if last, err := s.State(context.Background(), store.KeyLastLedger); err != nil || last != "10" {
+			t.Fatalf("last %q: %v", last, err)
+		}
+	})
+	t.Run("rejects N below last_ledger", func(t *testing.T) {
+		server := syncRPC(t, 1)
+		db := filepath.Join(t.TempDir(), "testnet.db")
+		s, err := store.Open(context.Background(), db, store.Options{Passphrase: config.Testnet.Passphrase})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetState(context.Background(), store.KeyLastLedger, "8"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		var out, errb bytes.Buffer
+		if code := run([]string{"sync", "--db", db, "--rpc-url", server.URL, "--until-ledger", "5"}, &out, &errb); code != exitError || !strings.Contains(errb.String(), "below the stored last_ledger") {
+			t.Fatalf("code %d: %s", code, errb.String())
+		}
+	})
+}
+
 // TestEC2E2EFullPipeline runs the full sep47idx pipeline end-to-end:
 // 1. Sync against a recorded fake RPC
 // 2. Start the HTTP serve server on the resulting database

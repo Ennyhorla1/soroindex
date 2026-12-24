@@ -53,6 +53,8 @@ Usage of sync:
         first ledger to index on an unseeded database
   -stop-ledger uint
         stop after committing this ledger; 0 means no limit (must be >= start-ledger when both are set)
+  -until-ledger uint
+        sync up to and including this ledger, then exit 0; nothing past it is written (cannot be combined with --follow or --stop-ledger, and must not be below last_ledger)
   -verify-url string
         secondary RPC URL to cross-check ledger hashes against the primary (must serve the same network)
 .fi

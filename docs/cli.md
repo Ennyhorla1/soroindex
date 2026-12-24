@@ -247,6 +247,7 @@ Seeds an index, recomputes interface matches, or applies consecutive ledger batc
 | `--seed` | none | CSV of contract_id[,wasm_hash] to seed from (e.g. the Hubble Q2 export) |
 | `--start-ledger` | `0` | first ledger to index on an unseeded database |
 | `--stop-ledger` | `0` | stop after committing this ledger; 0 means no limit (must be &gt;= start-ledger when both are set) |
+| `--until-ledger` | `0` | sync up to and including this ledger, then exit 0; nothing past it is written (cannot be combined with --follow or --stop-ledger, and must not be below last_ledger) |
 | `--verify-url` | none | secondary RPC URL to cross-check ledger hashes against the primary (must serve the same network) |
 
 Also takes the [common flags](#common-flags) and the [parser and XDR limits](#parser-and-xdr-limits).
@@ -255,6 +256,11 @@ Also takes the [common flags](#common-flags) and the [parser and XDR limits](#pa
 - An existing resume point takes precedence over `--start-ledger`.
 - `--stop-ledger` exits cleanly after committing that ledger, for bounded
   back-fills or reproducible test runs.
+- `--until-ledger` syncs up to and including that ledger, then exits 0; the
+  last batch is trimmed so nothing past it is written. It cannot be combined
+  with `--follow` or `--stop-ledger`, and must not be below `--start-ledger`
+  or the stored `last_ledger`. Unlike `--stop-ledger`, which returns quietly
+  when the index is already past it, it refuses.
 - `--verify-url` cross-checks every batch's `getLedgers` responses against a
   second RPC serving the same network passphrase. If a ledger hash in a batch
   does not match, the loop halts without committing that batch.

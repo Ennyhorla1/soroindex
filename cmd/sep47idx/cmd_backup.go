@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/Soroban-CII/soroindex/internal/clierr"
@@ -45,7 +46,7 @@ func runBackup(args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, jsonMode, "backup", clierr.Newf("bad_request", "--out is required; no positional arguments are accepted"))
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	st, err := store.Open(ctx, cfg.DB, store.Options{Passphrase: cfg.Network.Passphrase})

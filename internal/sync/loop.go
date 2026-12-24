@@ -77,6 +77,11 @@ type Loop struct {
 	// StopLedger, when non-zero, causes Run to exit nil after committing this
 	// ledger. It must not be less than StartLedger. A value of 0 means no limit.
 	StopLedger uint32
+	// StrictStop makes StopLedger an exact target (the --until-ledger flag): Run
+	// rejects it together with Follow, and rejects a StopLedger below the stored
+	// last_ledger instead of returning quietly, so a report built "to ledger N"
+	// never silently contains more than N.
+	StrictStop bool
 	Follow     bool
 	Interval   time.Duration
 	// RetryCounter, if non-nil, is called once before and once after a batch
@@ -115,6 +120,9 @@ func (l *Loop) Run(ctx context.Context) error {
 	if l.StopLedger > 0 && l.StartLedger > 0 && l.StopLedger < l.StartLedger {
 		return fmt.Errorf("sync: --stop-ledger %d is less than --start-ledger %d", l.StopLedger, l.StartLedger)
 	}
+	if l.StrictStop && l.Follow {
+		return errors.New("sync: --until-ledger cannot be combined with --follow")
+	}
 	interval := l.Interval
 	if interval == 0 {
 		interval = 5 * time.Second
@@ -122,6 +130,9 @@ func (l *Loop) Run(ctx context.Context) error {
 	last, err := l.lastLedger(ctx)
 	if err != nil {
 		return err
+	}
+	if l.StrictStop && l.StopLedger > 0 && l.StopLedger < last {
+		return fmt.Errorf("sync: --until-ledger %d is below the stored last_ledger %d", l.StopLedger, last)
 	}
 	// Already at or past the stop point (e.g. database was pre-seeded).
 	if l.StopLedger > 0 && last >= l.StopLedger {
