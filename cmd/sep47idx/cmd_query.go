@@ -74,6 +74,11 @@ func runQuery(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return err
 		}
+		// An empty first page means the filter matched nothing.  Scripts
+		// branch on exit code 2 (not_found) rather than parsing the output.
+		if len(page.Contracts) == 0 {
+			return clierr.Newf("not_found", "no contracts match the filter")
+		}
 		if cfg.JSON {
 			return jsonOutput(stdout, page)
 		}

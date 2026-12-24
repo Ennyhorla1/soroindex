@@ -441,3 +441,27 @@ func TestJSONLExportStopsOnQueryFailure(t *testing.T) {
 		t.Fatal(err, calls, out.String())
 	}
 }
+
+// TestQueryEmptyResultExitsNotFound covers issue #17: a filter that matches
+// no contracts must exit 2 (not_found) in every output mode.
+func TestQueryEmptyResultExitsNotFound(t *testing.T) {
+	db, _, _ := readFixture(t)
+	t.Setenv("SEP47IDX_DB", db)
+
+	for _, args := range [][]string{
+		// text mode: implements SEP 99, which no contract declares
+		{"query", "--implements", "99"},
+		// JSON mode
+		{"query", "--implements", "99", "--json"},
+		// CSV mode
+		{"query", "--implements", "99", "--csv"},
+		// CSV --all mode
+		{"query", "--implements", "99", "--csv", "--all"},
+	} {
+		var out, errb bytes.Buffer
+		code := run(args, &out, &errb)
+		if code != 2 {
+			t.Errorf("args %v: want exit 2, got %d (stdout=%q stderr=%q)", args, code, out.String(), errb.String())
+		}
+	}
+}

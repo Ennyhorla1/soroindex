@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"errors"
+	"io"
 
 	"github.com/Soroban-CII/soroindex/internal/match"
 	"github.com/Soroban-CII/soroindex/pkg/sepmeta"
@@ -85,6 +86,59 @@ func Analyze(hash string, code []byte, rules []match.RuleFile, m match.Matcher, 
 		r.ParseStatus, r.ParseError = ParsePartial, errors.Join(errs...).Error()
 	}
 	return r
+}
+
+// AnalyzeAt parses one Wasm through an io.ReaderAt — such as an *os.File —
+// without loading the whole module into memory.  It is otherwise identical to
+// Analyze: same parse logic, same error handling, same WasmResult shape.
+// size must equal the number of bytes the reader exposes.
+func AnalyzeAt(hash string, r io.ReaderAt, size int64, rules []match.RuleFile, m match.Matcher, lim sepmeta.Limits) WasmResult {
+	res := WasmResult{Hash: hash, Size: int(size), ParseStatus: ParseOK, Claims: sepmeta.ParseSEP47(nil, sepmeta.Lenient)}
+	secs, err := sepmeta.ReadCustomSectionsAt(r, size, []string{sepmeta.SectionMeta, sepmeta.SectionSpec, sepmeta.SectionEnvMeta}, lim)
+	if err != nil {
+		res.ParseStatus, res.ParseError = ParseError, err.Error()
+		for _, rf := range rules {
+			res.Matches = append(res.Matches, match.NoSpec(rf))
+		}
+		return res
+	}
+	var errs []error
+	if meta, ok := secs[sepmeta.SectionMeta]; ok {
+		res.HasMeta = true
+		entries, err := sepmeta.DecodeMeta(meta, lim)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		res.Claims = sepmeta.ParseSEP47(entries, sepmeta.Lenient)
+	}
+	if env, ok := secs[sepmeta.SectionEnvMeta]; ok {
+		if em, err := sepmeta.DecodeEnvMeta(env, lim); err != nil {
+			errs = append(errs, err)
+		} else {
+			res.EnvMeta = &em
+		}
+	}
+	var fns []sepmeta.FnSig
+	if spec, ok := secs[sepmeta.SectionSpec]; ok {
+		res.HasSpec = true
+		entries, err := sepmeta.DecodeSpec(spec, lim)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		fns = sepmeta.Functions(entries)
+		res.Functions = fns
+	}
+	for _, rf := range rules {
+		if !res.HasSpec {
+			res.Matches = append(res.Matches, match.NoSpec(rf))
+			continue
+		}
+		res.Matches = append(res.Matches, m.Match(fns, rf))
+	}
+	if len(errs) > 0 {
+		res.ParseStatus, res.ParseError = ParsePartial, errors.Join(errs...).Error()
+	}
+	return res
 }
 
 // Archived is the result for a Wasm whose code could not be fetched.
