@@ -53,6 +53,10 @@ Inferred SEP-41: partial (sep41-v0.5.2), 8 functions matched
   Missing: burn, burn_from
   Extra: mint, upgrade, __constructor
   Coverage: 8 required OK, 0 optional OK, 3 extra
+Inferred SEP-44: partial (sep44-v0.2.1), 8 functions matched
+  Missing: burn, burn_from, transfer_memo
+  Extra: mint, upgrade, __constructor
+  Coverage: 8 required OK, 0 optional OK, 3 extra
 Inferred SEP-50: mismatch (sep50-v0.2.0), 2 functions matched
   Missing: approve_for_all, get_approved, is_approved_for_all, owner_of, token_uri
   Mismatched approve: expected (Address, Address, u32, u32) -> (), found (Address, Address, i128, u32) -> ()
@@ -66,6 +70,10 @@ Inferred SEP-56: mismatch (sep56-v0.1.2-r1), 8 functions matched
   Mismatched mint: expected (i128, Address, Address, Address) -> i128, found (Address, i128) -> ()
   Extra: upgrade, __constructor
   Coverage: 8 required OK, 0 optional OK, 2 extra
+Inferred SEP-61: mismatch (sep61-v0.0.1), 0 functions matched
+  Missing: authorize_trustline, is_authorized, is_eligible
+  Extra: mint, name, symbol, approve, balance, upgrade, decimals, transfer, allowance, __constructor, transfer_from
+  Coverage: 0 required OK, 0 optional OK, 11 extra
 ```
 
 The SEP-41 line says `partial`: the contract *declares* SEP-41, and its interface only *partially* matches. The two tiers are reported side by side; neither overrides the other.
@@ -138,10 +146,15 @@ Flags go before the contract ID or hash. `contract` shows every SEP that has a r
 $ sep47idx contract --network testnet --db tutorial.db CD3E7OWS75YZH7LPHI3ELBX5WOYV2H4J5XQJKLAR57JZMPZAGY7JKGC5
 CD3E7OWS75YZH7LPHI3ELBX5WOYV2H4J5XQJKLAR57JZMPZAGY7JKGC5 (testnet, wasm), archived=false, as of ledger 10
 Wasm: 2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880
+Live until ledger: 3000000
+Created by transaction: unknown
+Created by source account: unknown
 SEP-40: declared=false, inferred=mismatch (sep40-v0.1.0), verified=not run, protocol=false
   Missing: assets, base, lastprice, price, prices, resolution
 SEP-41: declared=true, inferred=partial (sep41-v0.5.2), verified=not run, protocol=false
   Missing: burn, burn_from
+SEP-44: declared=false, inferred=partial (sep44-v0.2.1), verified=not run, protocol=false
+  Missing: burn, burn_from, transfer_memo
 SEP-50: declared=false, inferred=mismatch (sep50-v0.2.0), verified=not run, protocol=false
   Missing: approve_for_all, get_approved, is_approved_for_all, owner_of, token_uri
   Mismatched approve: expected (Address, Address, u32, u32) -> (), found (Address, Address, i128, u32) -> ()
@@ -151,6 +164,8 @@ SEP-50: declared=false, inferred=mismatch (sep50-v0.2.0), verified=not run, prot
 SEP-56: declared=false, inferred=mismatch (sep56-v0.1.2-r1), verified=not run, protocol=false
   Missing: burn, burn_from, convert_to_assets, convert_to_shares, deposit, max_deposit, max_mint, max_redeem, max_withdraw, preview_deposit, preview_mint, preview_redeem, preview_withdraw, query_asset, redeem, total_assets, total_supply, withdraw
   Mismatched mint: expected (i128, Address, Address, Address) -> i128, found (Address, i128) -> ()
+SEP-61: declared=false, inferred=mismatch (sep61-v0.0.1), verified=not run, protocol=false
+  Missing: authorize_trustline, is_authorized, is_eligible
 ```
 
 `wasm` shows the stored metadata, the declarations and the interface evidence for one hash. This is `not_token.wasm`, which declares SEP-41 and matches none of it:
@@ -170,12 +185,20 @@ Inferred SEP-41: mismatch (sep41-v0.5.2), 0 functions matched
   Missing: allowance, approve, balance, burn, burn_from, decimals, name, symbol, transfer, transfer_from
   Extra: add, hello, version
   Coverage: 0 required OK, 0 optional OK, 3 extra
+Inferred SEP-44: mismatch (sep44-v0.2.1), 0 functions matched
+  Missing: allowance, approve, balance, burn, burn_from, decimals, name, symbol, transfer, transfer_from, transfer_memo
+  Extra: add, hello, version
+  Coverage: 0 required OK, 0 optional OK, 3 extra
 Inferred SEP-50: mismatch (sep50-v0.2.0), 0 functions matched
   Missing: approve, approve_for_all, balance, get_approved, is_approved_for_all, name, owner_of, symbol, token_uri, transfer, transfer_from
   Extra: add, hello, version
   Coverage: 0 required OK, 0 optional OK, 3 extra
 Inferred SEP-56: mismatch (sep56-v0.1.2-r1), 0 functions matched
   Missing: allowance, approve, balance, burn, burn_from, convert_to_assets, convert_to_shares, decimals, deposit, max_deposit, max_mint, max_redeem, max_withdraw, mint, name, preview_deposit, preview_mint, preview_redeem, preview_withdraw, query_asset, redeem, symbol, total_assets, total_supply, transfer, transfer_from, withdraw
+  Extra: add, hello, version
+  Coverage: 0 required OK, 0 optional OK, 3 extra
+Inferred SEP-61: mismatch (sep61-v0.0.1), 0 functions matched
+  Missing: authorize_trustline, is_authorized, is_eligible
   Extra: add, hello, version
   Coverage: 0 required OK, 0 optional OK, 3 extra
 Live contracts on this page: 1
@@ -234,8 +257,10 @@ $ curl -s 'http://127.0.0.1:18080/v1/contracts?implements=41&tier=inferred' | py
     "ruleset_versions": {
         "40": "sep40-v0.1.0",
         "41": "sep41-v0.5.2",
+        "44": "sep44-v0.2.1",
         "50": "sep50-v0.2.0",
-        "56": "sep56-v0.1.2-r1"
+        "56": "sep56-v0.1.2-r1",
+        "61": "sep61-v0.0.1"
     }
 }
 $ curl -s http://127.0.0.1:18080/v1/seps | python3 -m json.tool
@@ -260,8 +285,10 @@ $ curl -s http://127.0.0.1:18080/v1/seps | python3 -m json.tool
     "ruleset_versions": {
         "40": "sep40-v0.1.0",
         "41": "sep41-v0.5.2",
+        "44": "sep44-v0.2.1",
         "50": "sep50-v0.2.0",
-        "56": "sep56-v0.1.2-r1"
+        "56": "sep56-v0.1.2-r1",
+        "61": "sep61-v0.0.1"
     },
     "parser_version": "1",
     "as_of_ledger": 10
