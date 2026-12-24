@@ -75,20 +75,16 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "--stop-ledger %d must not be less than --start-ledger %d", *stop, *start))
 	}
 	if *until > uint64(^uint32(0)) || (*until == 0 && wasSet(flags, "until-ledger")) {
-		errorf(stderr, "sep47idx sync: until-ledger must be 1..4294967295\n")
-		return exitError
+		return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "until-ledger must be 1..4294967295"))
 	}
 	if *until > 0 {
 		switch {
 		case *follow:
-			errorf(stderr, "sep47idx sync: --until-ledger cannot be combined with --follow\n")
-			return exitError
+			return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "--until-ledger cannot be combined with --follow"))
 		case *stop > 0:
-			errorf(stderr, "sep47idx sync: --until-ledger cannot be combined with --stop-ledger\n")
-			return exitError
+			return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "--until-ledger cannot be combined with --stop-ledger"))
 		case *start > 0 && *until < *start:
-			errorf(stderr, "sep47idx sync: --until-ledger %d must not be less than --start-ledger %d\n", *until, *start)
-			return exitError
+			return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "--until-ledger %d must not be less than --start-ledger %d", *until, *start))
 		}
 		*stop = *until
 	}
