@@ -172,3 +172,17 @@ hardware.
 SEP47IDX_SQLITE_CACHE_KIB=65536 SEP47IDX_SQLITE_MMAP_MIB=256 \
   go test -run '^$' -bench BenchmarkSyncThroughput -benchtime=3s ./internal/ingest/
 ```
+## Overlapping the next fetch with the commit
+
+`sync.Loop` starts fetching batch N+1 before it commits batch N, with exactly one batch in flight ahead (`Loop.NoOverlap` turns it off). The corpus benchmark above measures ledger decoding in `internal/ingest` and never runs the loop, so it cannot show this. `BenchmarkLoopOverlap` in `internal/sync` runs the real loop and a real SQLite commit over 2,000 ledgers in 200-ledger batches, with a fixed 20 ms sleep standing in for the RPC round trip. It is a model of the overlap, not a measurement against a live RPC node.
+
+Command: `go test ./internal/sync -run '^$' -bench BenchmarkLoopOverlap -benchtime 5x -count=1`
+
+Run on 2026-12-23, go1.27.5, windows/amd64, Intel Core i5-6300U (4 threads):
+
+| Mode | Time per 2,000 ledgers | Ledgers/second |
+|------|------------------------|----------------|
+| `sequential` (before: fetch, commit, fetch, ...) | 274.97 ms | 7,273 |
+| `overlap` (after) | 217.43 ms | 9,198 |
+
+The gain is bounded by the shorter of the two steps per batch, so it grows with RPC latency and with commit time. Crash-resume is unchanged: `last_ledger` still moves only in the commit transaction, and a fetch that is still running or has finished when the run stops is discarded and never written.

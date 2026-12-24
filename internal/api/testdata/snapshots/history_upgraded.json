@@ -211,6 +211,25 @@
           "protocol": false,
           "source": "interface-match",
           "anomaly": null
+        },
+        {
+          "sep": 61,
+          "declared": false,
+          "inferred": {
+            "status": "mismatch",
+            "ruleset_version": "sep61-v0.0.1",
+            "missing": [
+              "authorize_trustline",
+              "is_authorized",
+              "is_eligible"
+            ],
+            "mismatched": [],
+            "matched_version": null
+          },
+          "verified": null,
+          "protocol": false,
+          "source": "interface-match",
+          "anomaly": null
         }
       ]
     },
@@ -416,6 +435,25 @@
                 }
               }
             ],
+            "matched_version": null
+          },
+          "verified": null,
+          "protocol": false,
+          "source": "interface-match",
+          "anomaly": null
+        },
+        {
+          "sep": 61,
+          "declared": false,
+          "inferred": {
+            "status": "mismatch",
+            "ruleset_version": "sep61-v0.0.1",
+            "missing": [
+              "authorize_trustline",
+              "is_authorized",
+              "is_eligible"
+            ],
+            "mismatched": [],
             "matched_version": null
           },
           "verified": null,

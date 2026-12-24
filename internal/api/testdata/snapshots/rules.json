@@ -38,6 +38,15 @@
       "required_functions": 27,
       "optional_functions": 0,
       "history_versions": []
+    },
+    {
+      "sep": 61,
+      "ruleset_version": "sep61-v0.0.1",
+      "source": "stellar/stellar-protocol ecosystem/sep-0061.md, Version 0.0.1 (Draft), Updated 2026-09-30, commit 7a59fafa2e; Trustline Authorizer interface from section 3 (authorize_trustline; the Read interface is_eligible and is_authorized; the SHOULD reads is_paused and sac); diffed against live text on 2026-12-23",
+      "sha256": "9df63954c09dd09753e72a007bfd4a95380656187b1d8b75ff54514114eeb27f",
+      "required_functions": 3,
+      "optional_functions": 2,
+      "history_versions": []
     }
   ]
 }

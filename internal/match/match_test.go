@@ -767,6 +767,67 @@ func TestMatchSEP56Rules(t *testing.T) {
 	})
 }
 
+// authorizer returns the SEP-61 Trustline Authorizer interface: the three
+// functions the Specification requires of every Authorizer and the two reads
+// it says the contract SHOULD add.
+func authorizer() []sepmeta.FnSig {
+	return []sepmeta.FnSig{
+		fn("authorize_trustline", []string{"Address"}, "Result<void,udt:Error>"),
+		fn("is_eligible", []string{"Address"}, "bool"),
+		fn("is_authorized", []string{"Address"}, "bool"),
+		fn("is_paused", nil, "bool"),
+		fn("sac", nil, "Address"),
+	}
+}
+
+func TestMatchSEP61Rules(t *testing.T) {
+	r := loadRule(t, 61)
+	if len(r.Required) != 3 || len(r.Optional) != 2 {
+		t.Fatalf("SEP-61 required/optional = %d/%d, want 3/2", len(r.Required), len(r.Optional))
+	}
+	if r.RulesetVersion != "sep61-v0.0.1" {
+		t.Fatalf("ruleset version %q", r.RulesetVersion)
+	}
+	t.Run("full authorizer is match", func(t *testing.T) {
+		got := Match(authorizer(), r)
+		if got.Status != StatusMatch || got.OKCount != 3 || got.SEP != 61 {
+			t.Fatalf("status %s ok %d sep %d, want match 3 61", got.Status, got.OKCount, got.SEP)
+		}
+	})
+	t.Run("optional reads may be absent", func(t *testing.T) {
+		got := Match(without(authorizer(), "is_paused", "sac"), r)
+		if got.Status != StatusMatch || got.OKCount != 3 {
+			t.Fatalf("status %s ok %d, want match 3", got.Status, got.OKCount)
+		}
+	})
+	t.Run("missing is_eligible is partial", func(t *testing.T) {
+		got := Match(without(authorizer(), "is_eligible"), r)
+		if got.Status != StatusPartial || got.OKCount != 2 || len(got.Missing) != 1 || got.Missing[0] != "is_eligible" {
+			t.Fatalf("status %s ok %d missing %v, want partial 2 [is_eligible]", got.Status, got.OKCount, got.Missing)
+		}
+	})
+	t.Run("an untyped authorize_trustline is a mismatch of that function", func(t *testing.T) {
+		fns := without(authorizer(), "authorize_trustline")
+		fns = append(fns, fn("authorize_trustline", []string{"Address"}))
+		got := Match(fns, r)
+		if got.Status != StatusPartial || got.OKCount != 2 || len(got.Mismatched) != 1 {
+			t.Fatalf("status %s ok %d mismatched %v, want partial 2 with one mismatch", got.Status, got.OKCount, got.Mismatched)
+		}
+	})
+	t.Run("a SEP-41 token is a mismatch", func(t *testing.T) {
+		got := Match(fullVault(), r)
+		if got.Status != StatusMismatch || got.OKCount != 0 {
+			t.Fatalf("status %s ok %d, want mismatch 0", got.Status, got.OKCount)
+		}
+	})
+	t.Run("empty spec is mismatch", func(t *testing.T) {
+		got := Match(nil, r)
+		if got.Status != StatusMismatch || got.OKCount != 0 {
+			t.Fatalf("status %s ok %d, want mismatch 0", got.Status, got.OKCount)
+		}
+	})
+}
+
 func TestLoadRules(t *testing.T) {
 	body := func(sep string) *fstest.MapFile {
 		return &fstest.MapFile{Data: []byte(`{"sep":` + sep + `,"ruleset_version":"sep` + sep + `-v1.0.0","source":"a source long enough to pass","required":[{"fn":"x","inputs":[],"output":[]}],"optional":[]}`)}

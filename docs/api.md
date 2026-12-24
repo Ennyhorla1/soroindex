@@ -1558,7 +1558,8 @@ GET /v1/contracts?implements=41&tier=inferred
     "40": "sep40-v0.1.0",
     "41": "sep41-v0.5.2",
     "50": "sep50-v0.2.0",
-    "56": "sep56-v0.1.2-r1"
+    "56": "sep56-v0.1.2-r1",
+    "61": "sep61-v0.0.1"
   }
 }
 ```
@@ -1840,6 +1841,25 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACHTU
       "protocol": false,
       "source": "interface-match",
       "anomaly": null
+    },
+    {
+      "sep": 61,
+      "declared": false,
+      "inferred": {
+        "status": "mismatch",
+        "ruleset_version": "sep61-v0.0.1",
+        "missing": [
+          "authorize_trustline",
+          "is_authorized",
+          "is_eligible"
+        ],
+        "mismatched": [],
+        "matched_version": null
+      },
+      "verified": null,
+      "protocol": false,
+      "source": "interface-match",
+      "anomaly": null
     }
   ],
   "history": [
@@ -2064,6 +2084,25 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPWAU
             }
           }
         ],
+        "matched_version": null
+      },
+      "verified": null,
+      "protocol": false,
+      "source": "interface-match",
+      "anomaly": null
+    },
+    {
+      "sep": 61,
+      "declared": false,
+      "inferred": {
+        "status": "mismatch",
+        "ruleset_version": "sep61-v0.0.1",
+        "missing": [
+          "authorize_trustline",
+          "is_authorized",
+          "is_eligible"
+        ],
+        "mismatched": [],
         "matched_version": null
       },
       "verified": null,
@@ -2308,6 +2347,25 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "protocol": false,
           "source": "interface-match",
           "anomaly": null
+        },
+        {
+          "sep": 61,
+          "declared": false,
+          "inferred": {
+            "status": "mismatch",
+            "ruleset_version": "sep61-v0.0.1",
+            "missing": [
+              "authorize_trustline",
+              "is_authorized",
+              "is_eligible"
+            ],
+            "mismatched": [],
+            "matched_version": null
+          },
+          "verified": null,
+          "protocol": false,
+          "source": "interface-match",
+          "anomaly": null
         }
       ]
     },
@@ -2513,6 +2571,25 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
                 }
               }
             ],
+            "matched_version": null
+          },
+          "verified": null,
+          "protocol": false,
+          "source": "interface-match",
+          "anomaly": null
+        },
+        {
+          "sep": 61,
+          "declared": false,
+          "inferred": {
+            "status": "mismatch",
+            "ruleset_version": "sep61-v0.0.1",
+            "missing": [
+              "authorize_trustline",
+              "is_authorized",
+              "is_eligible"
+            ],
+            "mismatched": [],
             "matched_version": null
           },
           "verified": null,
@@ -2814,6 +2891,38 @@ GET /v1/wasm/2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880
         "extra": 2
       },
       "matched_version": null
+    },
+    {
+      "sep": 61,
+      "ruleset_version": "sep61-v0.0.1",
+      "status": "mismatch",
+      "ok_count": 0,
+      "missing": [
+        "authorize_trustline",
+        "is_authorized",
+        "is_eligible"
+      ],
+      "mismatched": [],
+      "matched_variants": {},
+      "extra": [
+        "mint",
+        "name",
+        "symbol",
+        "approve",
+        "balance",
+        "upgrade",
+        "decimals",
+        "transfer",
+        "allowance",
+        "__constructor",
+        "transfer_from"
+      ],
+      "coverage": {
+        "required_ok": 0,
+        "optional_ok": 0,
+        "extra": 11
+      },
+      "matched_version": null
     }
   ],
   "contracts": [
@@ -2945,6 +3054,15 @@ GET /v1/rules
       "sha256": "b7198e5f74971e5f74dd8a459027c3948554658cfc44a63e1882e60e9717bdca",
       "required_functions": 27,
       "optional_functions": 0,
+      "history_versions": []
+    },
+    {
+      "sep": 61,
+      "ruleset_version": "sep61-v0.0.1",
+      "source": "stellar/stellar-protocol ecosystem/sep-0061.md, Version 0.0.1 (Draft), Updated 2026-09-30, commit 7a59fafa2e; Trustline Authorizer interface from section 3 (authorize_trustline; the Read interface is_eligible and is_authorized; the SHOULD reads is_paused and sac); diffed against live text on 2026-12-23",
+      "sha256": "9df63954c09dd09753e72a007bfd4a95380656187b1d8b75ff54514114eeb27f",
+      "required_functions": 3,
+      "optional_functions": 2,
       "history_versions": []
     }
   ]

@@ -97,6 +97,12 @@ type Loop struct {
 	// transaction opens (Wasm fetch and analysis on a bounded pool). It
 	// writes nothing; a cancelled prefetch leaves last_ledger unchanged.
 	Prefetch func(context.Context, ingest.Batch) error
+	// NoOverlap turns off fetching the next batch while the current one
+	// commits. By default, once a batch has been fetched and verified, Run
+	// starts fetching the one after it before the commit, so the RPC round
+	// trip overlaps the SQLite transaction. Exactly one batch is ever in
+	// flight ahead of the commit.
+	NoOverlap bool
 	// ResetThreshold overrides DefaultResetThreshold (ledgers).
 	ResetThreshold uint32
 	// LagRetries overrides DefaultLagRetries; LagRetryWait overrides
@@ -139,6 +145,15 @@ func (l *Loop) Run(ctx context.Context) error {
 		return nil
 	}
 	checked := false // the hash checkpoint is compared once, before the first write
+	// next is the batch being fetched while the previous one commits. Run
+	// never returns with it running: it is awaited or cancelled first, and a
+	// cancelled fetch is discarded, never written.
+	var next *aheadFetch
+	defer func() {
+		if next != nil {
+			next.discard()
+		}
+	}()
 	protocol, haveProtocol, err := l.Store.LastProtocol(ctx)
 	if err != nil {
 		return err
@@ -197,7 +212,16 @@ func (l *Loop) Run(ctx context.Context) error {
 		}
 		fetchStart := time.Now()
 
-		b, err := l.Source.Fetch(ctx, last+1)
+		var b ingest.Batch
+		if next != nil && next.from == last+1 {
+			b, err = next.wait()
+		} else {
+			if next != nil {
+				next.discard()
+			}
+			b, err = l.Source.Fetch(ctx, last+1)
+		}
+		next = nil
 		if err != nil {
 			// The window just put last+1 inside the node's range, so an
 			// out-of-range answer means another node behind the tip took
@@ -233,6 +257,11 @@ func (l *Loop) Run(ctx context.Context) error {
 			if err := l.Prefetch(ctx, b); err != nil {
 				return fmt.Errorf("prefetch ledgers %d..%d: %w", b.From, b.To, err)
 			}
+		}
+		// Start the next fetch before the commit, unless this batch ends the
+		// run or reaches the tip the window reported.
+		if !l.NoOverlap && b.To < b.Latest && (l.StopLedger == 0 || b.To < l.StopLedger) {
+			next = l.fetchAhead(ctx, b.To+1)
 		}
 		if err := l.commit(ctx, b); err != nil {
 			return err
@@ -309,6 +338,39 @@ func (l *Loop) waitForLaggingNode(ctx context.Context, err error, lagging *int) 
 	case <-timer.C:
 		return nil
 	}
+}
+
+// aheadFetch is one Source.Fetch running while the previous batch commits.
+type aheadFetch struct {
+	from   uint32
+	cancel context.CancelFunc
+	done   chan struct{}
+	batch  ingest.Batch
+	err    error
+}
+
+// fetchAhead starts fetching the batch that begins at from.
+func (l *Loop) fetchAhead(ctx context.Context, from uint32) *aheadFetch {
+	fctx, cancel := context.WithCancel(ctx)
+	a := &aheadFetch{from: from, cancel: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(a.done)
+		a.batch, a.err = l.Source.Fetch(fctx, from)
+	}()
+	return a
+}
+
+// wait returns the fetched batch once the fetch has finished.
+func (a *aheadFetch) wait() (ingest.Batch, error) {
+	<-a.done
+	a.cancel()
+	return a.batch, a.err
+}
+
+// discard cancels the fetch and waits for it to stop. Its result is dropped.
+func (a *aheadFetch) discard() {
+	a.cancel()
+	<-a.done
 }
 
 func (l *Loop) resetThreshold() uint32 {
