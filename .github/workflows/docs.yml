@@ -130,6 +130,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
+          # No module cache in a workflow that also publishes (zizmor
+          # cache-poisoning): a cache written by one run must not feed
+          # another.
+          cache: false
       - run: python3 -m unittest discover -s scripts -p test_check_tutorial.py
       - run: python3 scripts/check_tutorial.py
       - run: python3 scripts/check_tutorial.py docs/cookbook.md
@@ -238,6 +242,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
+          cache: false # as in the tutorial job (zizmor cache-poisoning)
       - name: build the binary the units run
         run: |
           CGO_ENABLED=0 go build -trimpath -o sep47idx ./cmd/sep47idx
