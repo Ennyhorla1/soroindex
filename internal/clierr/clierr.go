@@ -98,6 +98,8 @@ var catalog = []Entry{
 		Meaning: "The --config file is larger than 1 MiB."},
 	{Code: "bad_request", Exit: ExitError, SentinelName: "config.ErrInvalidValue", Err: config.ErrInvalidValue,
 		Meaning: "A flag, environment variable or config-file value is missing, malformed or out of range."},
+	{Code: "bad_request", Exit: ExitError, SentinelName: "store.ErrInvalidPragma", Err: store.ErrInvalidPragma,
+		Meaning: "A --sqlite-* value (or its SEP47IDX_SQLITE_* variable) is out of range; the database is not opened."},
 
 	{Code: "not_found", Exit: ExitNotFound, SentinelName: "store.ErrNotFound", Err: store.ErrNotFound,
 		Meaning: "The requested contract, Wasm, state key or page does not exist."},
