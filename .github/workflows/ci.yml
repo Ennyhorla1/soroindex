@@ -1,6 +1,7 @@
-# CI for sep47idx. The checks lint, test, fuzz-smoke and build are required
-# in branch protection (scripts/repo-settings.sh); renaming one here means
-# updating that script in the same commit.
+# CI for sep47idx. The checks lint, test, fuzz-smoke, build and
+# merge-gate-self-test are required in branch protection
+# (scripts/repo-settings.sh) and by the merge gate (.github/merge-gate.json);
+# renaming one here means updating both in the same commit.
 name: ci
 
 on:
@@ -72,6 +73,20 @@ jobs:
         run: CGO_ENABLED=1 go test -race -count=1 -coverprofile=coverage.out ./cmd/... ./internal/... ./pkg/...
       - name: verify per-package coverage thresholds
         run: go run ./scripts/check-coverage -profile coverage.out -thresholds scripts/coverage-thresholds.json
+
+  # The merge gate's own tests (scripts/mergegate): who may /approve, when an
+  # approval counts, which checks block, and that .github/ changes are never
+  # merged automatically. They run on every pull request, so a change to the
+  # gate is proven before the gate can judge anything with it.
+  merge-gate-self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: go test ./scripts/mergegate
+        run: CGO_ENABLED=1 go test -race -count=1 -v ./scripts/mergegate
 
   # Release binaries ship for darwin, and disk_other.go exists for platforms
   # without statfs, so the unit tests also run on macOS and Windows. These
