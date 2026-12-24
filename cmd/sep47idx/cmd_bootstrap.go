@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"strconv"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -60,11 +60,10 @@ func runBootstrap(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 
 	// Determine target database path (default from config).
-targetDB := common.DB
+	targetDB := common.DB
 	if targetDB == "" {
 		targetDB = filepath.Join("data", common.Network.Name+".db")
 	}
-
 
 	// Classify the snapshot path.
 	srcFile, isExportDir := classifySnapshot(*snapshotPath)
@@ -152,12 +151,12 @@ func validateAndCopyExport(ctx context.Context, common config.Common, exportDir,
 	defer mf.Close()
 
 	var manifest struct {
-		Format          string    `json:"format"`
-		FormatVersion   int       `json:"format_version"`
-		Network         string    `json:"network"`
-		LastLedger      uint32    `json:"last_ledger"`
-		SchemaVersion   int       `json:"schema_version"`
-		ParserVersion   string    `json:"parser_version"`
+		Format          string         `json:"format"`
+		FormatVersion   int            `json:"format_version"`
+		Network         string         `json:"network"`
+		LastLedger      uint32         `json:"last_ledger"`
+		SchemaVersion   int            `json:"schema_version"`
+		ParserVersion   string         `json:"parser_version"`
 		RulesetVersions map[int]string `json:"ruleset_versions"`
 		Files           []manifestFile `json:"files"`
 	}
