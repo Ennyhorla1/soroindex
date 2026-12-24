@@ -8,6 +8,11 @@ timeout = 30
 max_concurrency = 8
 accept = ["200..=299", "429"]
 exclude_path = ["docs/archive", "404\\.html"]
+# MkDocs writes each page as <page>/index.html and links to the directory.
+# Without this, lychee checks a #fragment against the directory, finds no
+# anchors, and reports every such link broken ("Cannot find fragment").
+# "." keeps a link to a directory without an index.html valid, as before.
+index_files = ["index.html", "."]
 exclude = [
   "^http://localhost",
   "^http://127\\.0\\.0\\.1",

@@ -81,3 +81,20 @@ func TestRedactedRPCURLMasksEveryProvider(t *testing.T) {
 		t.Fatal("a plain-http second provider was accepted without --allow-insecure-http")
 	}
 }
+
+// TestRPCURLIsStoredAsValidated: the resolved RPCURL is the trimmed,
+// de-duplicated provider list ValidateRPCURLs checked, so code that reads
+// RPCURL directly (doctor's single-provider check, rpc.New) never dials a
+// value with a stray space that url.Parse would reject.
+func TestRPCURLIsStoredAsValidated(t *testing.T) {
+	for in, want := range map[string]string{
+		" https://a.example ":                    "https://a.example",
+		"https://a.example , https://b.example,": "https://a.example,https://b.example",
+		"https://a.example,https://a.example":    "https://a.example",
+	} {
+		c, err := parseCommon(t, nil, "--rpc-url", in)
+		if err != nil || c.RPCURL != want {
+			t.Errorf("--rpc-url %q: RPCURL = %q, %v; want %q", in, c.RPCURL, err, want)
+		}
+	}
+}

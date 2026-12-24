@@ -173,6 +173,12 @@ func RegisterCommon(fs *flag.FlagSet) func() (Common, error) {
 		if err := ValidateRPCURLs(c.RPCURL, c.AllowInsecureHTTP); err != nil {
 			return Common{}, err
 		}
+		// Keep exactly what was validated: the providers trimmed and
+		// de-duplicated (#394). Code that reads RPCURL directly then dials
+		// the URL that passed the check, not " https://x" with a stray space.
+		if !rpcValueIsNetworkMap(c.RPCURL) {
+			c.RPCURL = strings.Join(SplitRPCURLs(c.RPCURL), ",")
+		}
 		return c, nil
 	}
 }

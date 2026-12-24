@@ -98,8 +98,11 @@ func checkCommon(t *testing.T, c Common) {
 	}
 	// An empty rpc-url is allowed here (mainnet has no default); commands
 	// that dial RPC refuse it with RequireRPC.
-	urls := []string{c.RPCURL}
-	if IsNetworkMap(c.RPCURL) {
+	// A value is one URL, a failover list of them (#394) or a network map;
+	// each URL that would be dialed must parse and carry no credentials.
+	// The split and the map test are the ones ValidateRPCURLs uses.
+	urls := SplitRPCURLs(c.RPCURL)
+	if rpcValueIsNetworkMap(c.RPCURL) {
 		m, err := ParseNetworkMap(c.RPCURL)
 		if err != nil {
 			t.Fatalf("accepted unparseable rpc-url map %q: %v", c.RPCURL, err)
