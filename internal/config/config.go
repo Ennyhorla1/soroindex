@@ -86,7 +86,7 @@ var ErrCredentialsInURL = errors.New("RPC URL must not contain credentials; use 
 
 // Common holds the flags every command shares (CLAUDE.md §5.12).
 type Common struct {
-Network           Network
+	Network           Network
 	RPCURL            string
 	DB                string
 	JSON              bool
@@ -107,12 +107,6 @@ func (c Common) RedactedRPCURL() string {
 	}
 	return strings.Join(urls, ",")
 }
-
-// urlList implements flag.Value.
-type urlList []string
-
-func (l *urlList) String() string     { return strings.Join(*l, ",") }
-func (l *urlList) Set(s string) error { *l = append(*l, strings.Split(s, ",")...); return nil }
 
 // commonRaw holds flag values before resolution.
 type commonRaw struct {
