@@ -132,7 +132,12 @@ func TestConfigCheck(t *testing.T) {
 	t.Run("checking opens no database", func(t *testing.T) {
 		dir := t.TempDir()
 		db := filepath.Join(dir, "never.db")
-		if code, _, errOut := runCfg(t, writeCfg(t, `{"db":"`+db+`"}`)); code != exitOK {
+		// JSON-encode the path: a Windows temp path has backslashes.
+		quoted, err := json.Marshal(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errOut := runCfg(t, writeCfg(t, `{"db":`+string(quoted)+`}`)); code != exitOK {
 			t.Fatalf("%s", errOut)
 		}
 		if _, err := os.Stat(db); !os.IsNotExist(err) {

@@ -53,6 +53,20 @@ func ReadExports(wasm []byte, lim Limits) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("section id %d at offset %d: %w", id, start, err)
 		}
+		if id == customSectionID {
+			// Check the name as ReadCustomSections does, so the two
+			// readers accept and reject the same modules: an export list
+			// is never returned for a module the section reader refuses.
+			pr := reader{buf: payload}
+			name, err := pr.sized()
+			if err != nil {
+				return nil, fmt.Errorf("custom section name at offset %d: %w", start, err)
+			}
+			if !utf8.Valid(name) {
+				return nil, fmt.Errorf("custom section name at offset %d: %w: name is not UTF-8", start, ErrMalformed)
+			}
+			continue
+		}
 		if id != exportSectionID {
 			continue
 		}

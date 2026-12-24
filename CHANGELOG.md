@@ -239,7 +239,7 @@
   per request, and add `serve --metrics` for a Prometheus-text `/metrics` (#105).
 - Give every CLI failure a stable code, an exit status and a JSON form
   (`{"error":{"code":...,"message":...}}` on stderr) matching the API. The
-  generated [error catalog](docs/errors.md) lists every code and sentinel, and a
+  generated error catalog (`docs/errors.md`) lists every code and sentinel, and a
   test fails when a new sentinel has no mapping (#121).
 - Add `sep47idx gap --outreach`, which groups the inferred undeclared gap by
   Wasm hash and prints the contracts, the exact `contractmeta!` line and a

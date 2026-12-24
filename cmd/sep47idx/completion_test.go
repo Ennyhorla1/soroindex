@@ -185,7 +185,15 @@ func TestBashCompletionOffersEveryCommandFlagAndValue(t *testing.T) {
 		}
 		fmt.Fprintf(&driver, "COMP_WORDS=(%s); COMP_CWORD=%d; _sep47idx; echo \"${COMPREPLY[*]}\"\n", strings.Join(quoted, " "), len(c.words)-1)
 	}
-	cmd := exec.Command(bash, "--norc", "--noprofile", "-c", driver.String(), "bash", script) // #nosec G204 -- the test's own generated script
+	// The driver goes to bash as a file, not as one -c argument: with one
+	// line per case it is several kilobytes, and on Windows such a long
+	// argument reached Git's bash cut short ("unexpected EOF while looking
+	// for matching `''"), which failed the test for no fault in the script.
+	driverPath := filepath.Join(t.TempDir(), "driver.bash")
+	if err := os.WriteFile(driverPath, []byte(driver.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bash, "--norc", "--noprofile", driverPath, script) // #nosec G204 -- the test's own generated script
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("bash: %v\n%s", err, out)

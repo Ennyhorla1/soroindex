@@ -29,9 +29,22 @@ func (s *Store) Begin(ctx context.Context) (*Tx, error) {
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("begin: %w", err)
+		return nil, beginErr(ctx, err)
 	}
 	return &Tx{tx: tx, stmts: map[string]*sql.Stmt{}}, nil
+}
+
+// beginErr reports a failed BeginTx. When the context ends while the
+// transaction opens, SQLite interrupts the statement and the driver reports
+// SQLITE_INTERRUPT ("interrupted (9)"), not the context's error, so a
+// cancellation would read as a database failure and callers testing
+// errors.Is(err, context.Canceled) would miss it. When ctx has ended, its
+// error is the one wrapped; the driver's message is kept for the log.
+func beginErr(ctx context.Context, err error) error {
+	if cerr := ctx.Err(); cerr != nil {
+		return fmt.Errorf("begin: %w (%v)", cerr, err)
+	}
+	return fmt.Errorf("begin: %w", err)
 }
 
 // BeginWithFailAt starts a write transaction that will fail at the N-th
@@ -42,7 +55,7 @@ func (s *Store) BeginWithFailAt(ctx context.Context, failAt int) (*Tx, error) {
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("begin: %w", err)
+		return nil, beginErr(ctx, err)
 	}
 	return &Tx{tx: tx, stmts: map[string]*sql.Stmt{}, failAt: failAt}, nil
 }
