@@ -28,10 +28,22 @@ type WasmResult struct {
 	HasSpec     bool
 	// EnvMeta is the interface version from contractenvmetav0, or nil when
 	// the section is absent or unreadable.
-	EnvMeta   *sepmeta.EnvMeta
-	Claims    sepmeta.SEPClaims
-	Functions []sepmeta.FnSig // from the spec section; nil without one
-	Matches   []match.Result  // one per rule file, in rule order
+	EnvMeta *sepmeta.EnvMeta
+	Claims  sepmeta.SEPClaims
+	// Functions are the spec functions the module also exports. A spec entry
+	// with no export is not here, so the matcher never credits it; see
+	// SpecNotExported. nil without a spec section.
+	Functions []sepmeta.FnSig
+	// SpecNotExported lists spec functions the module does not export, and
+	// ExportedNotInSpec lists function exports with no spec entry (both
+	// sorted). Both are nil when there is no spec section or the export
+	// section could not be read; ExportsChecked says which.
+	SpecNotExported   []string
+	ExportedNotInSpec []string
+	// ExportsChecked is true when the export section was read and the spec
+	// was cross-checked against it.
+	ExportsChecked bool
+	Matches        []match.Result // one per rule file, in rule order
 }
 
 // Analyze parses one Wasm and matches it against every rule file. Malformed
@@ -73,6 +85,18 @@ func Analyze(hash string, code []byte, rules []match.RuleFile, m match.Matcher, 
 			errs = append(errs, err)
 		}
 		fns = sepmeta.Functions(entries)
+		// Cross-check the spec against the export section. A spec function the
+		// module does not export is dropped before matching, because the
+		// inferred tier must not count what the contract cannot serve. If the
+		// export section cannot be read the spec is kept whole and the failure
+		// is recorded as a partial parse, since nothing proves the spec wrong.
+		if exports, err := sepmeta.ReadExports(code, lim); err != nil {
+			errs = append(errs, err)
+		} else {
+			d := sepmeta.DiffSpecExports(fns, exports)
+			r.SpecNotExported, r.ExportedNotInSpec, r.ExportsChecked = d.SpecNotExported, d.ExportedNotInSpec, true
+			fns = sepmeta.ExportedOnly(fns, exports)
+		}
 		r.Functions = fns
 	}
 	for _, rf := range rules {

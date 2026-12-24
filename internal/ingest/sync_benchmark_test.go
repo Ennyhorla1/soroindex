@@ -44,7 +44,7 @@ func BenchmarkSyncThroughput(b *testing.B) {
 	_ = tmpDB.Close()
 	defer func() { _ = os.Remove(tmpPath) }()
 
-	st, err := store.Open(ctx, tmpPath, store.Options{Passphrase: "Test SDF Network ; September 2015"})
+	st, err := store.Open(ctx, tmpPath, store.Options{Passphrase: "Test SDF Network ; September 2015", Pragmas: benchPragmas(b)})
 	if err != nil {
 		b.Fatalf("open store: %v", err)
 	}

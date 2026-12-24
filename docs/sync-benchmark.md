@@ -140,3 +140,35 @@ tests still pass.
 ```sh
 go test -run '^$' -bench BenchmarkSeedThroughput -benchtime=3x ./internal/ingest/
 ```
+
+## SQLite pragmas (issue #267)
+
+The writer connection's `cache_size`, `mmap_size`, `busy_timeout` and
+`wal_autocheckpoint` are configurable (`--sqlite-cache-kib`,
+`--sqlite-mmap-mib`, `--sqlite-busy-timeout`, `--sqlite-wal-autocheckpoint`,
+or `SEP47IDX_SQLITE_*`). `BenchmarkSyncThroughput` reads the same variables, so
+any setting can be measured without code changes.
+
+Measured on 2026-12-23 on windows/amd64 (Intel i5-6300U, 4 logical CPUs,
+16 GiB), go1.27.5, `-benchtime=3s`. The machine was shared with other builds
+during the runs, so absolute numbers vary a lot between runs of the same
+setting. Two runs per setting:
+
+| Setting | cache (KiB) | mmap (MiB) | ledgers/s, run 1 | ledgers/s, run 2 |
+| --- | --- | --- | --- | --- |
+| A (default) | 2000 | off | 150.1 | 128.9 |
+| B | 65536 | 256 | 11.2 | 37.7 |
+| C | 16384 | off | 32.7 | not completed |
+
+The order A > C > B is not credible as an effect of the settings: the
+benchmark database is a few megabytes, so a larger cache or an mmap cannot cost
+a factor of ten. It is load noise from the shared machine. What the numbers do
+support is that **no tested setting beat the SQLite defaults**. The defaults
+therefore stay at `cache_size` 2000 KiB and mmap off. The knobs exist for
+operators with large indexes and RAM to spare; they should measure on their own
+hardware.
+
+```sh
+SEP47IDX_SQLITE_CACHE_KIB=65536 SEP47IDX_SQLITE_MMAP_MIB=256 \
+  go test -run '^$' -bench BenchmarkSyncThroughput -benchtime=3s ./internal/ingest/
+```

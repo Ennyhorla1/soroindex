@@ -104,6 +104,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	flags := newFlagSet("sync", stderr, jsonMode)
 	resolve := config.RegisterCommon(flags)
 	resolveLimits := config.RegisterLimits(flags)
+	pragmas := registerPragmaFlags(flags)
 	sf := registerSyncFlags(flags)
 	seed, allowInvocation, recompute, threshold := sf.seed, sf.allowInvocation, sf.recompute, sf.threshold
 	start, stop, until, follow, interval, verifyURL := sf.start, sf.stop, sf.until, sf.follow, sf.interval, sf.verifyURL
@@ -138,12 +139,12 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	defer cancelSig()
 
 	// Recompute alone needs no network; seeding does.
-	var client *rpc.Client
+	var client ingest.RPC
 	if *seed != "" || incremental {
 		if err := cfg.RequireRPC(); err != nil {
 			return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "%v", err))
 		}
-		c, err := rpc.New(rpc.Config{URL: cfg.RPCURL, Timeout: cfg.RPCTimeout, Concurrency: cfg.Concurrency, Logger: log, AuthHeaderName: cfg.RPCHeaderName, AuthHeaderValue: cfg.RPCHeaderValue})
+		c, err := newRPC(cfg, log)
 		if err != nil {
 			return fail(stderr, jsonMode, "sync", err)
 		}
@@ -169,7 +170,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	if err := os.MkdirAll(filepath.Dir(cfg.DB), 0o750); err != nil {
 		return fail(stderr, jsonMode, "sync", err)
 	}
-	st, err := store.Open(ctx, cfg.DB, store.Options{Passphrase: cfg.Network.Passphrase})
+	st, err := store.Open(ctx, cfg.DB, store.Options{Passphrase: cfg.Network.Passphrase, Pragmas: pragmas()})
 	if err != nil {
 		return fail(stderr, jsonMode, "sync", err)
 	}
@@ -239,8 +240,8 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 			}
 			return ix.ApplyLedger(ctx, tx, facts)
 		}
-		if client != nil {
-			loop.RetryCounter = client.RetryCount
+		if rc, ok := client.(interface{ RetryCount() int64 }); ok {
+			loop.RetryCounter = rc.RetryCount
 		}
 		loop.Progress = func(last, latest uint32, caught bool, m indexsync.BatchMetrics) {
 			if caught {

@@ -45,8 +45,10 @@ type Indexer struct {
 	// value is NULL, which filters as no version.
 	Versions store.VersionResolver
 
-	cacheMu sync.Mutex
-	cache   map[string]*prefetched // see prefetch.go
+	ttlMu    sync.Mutex
+	ttlIndex map[[32]byte]string // instance TTL key hash -> contract id, see ttl.go
+	cacheMu  sync.Mutex
+	cache    map[string]*prefetched // see prefetch.go
 }
 
 // EnsureWasm fetches, analyzes and writes every hash in hashes that is not
