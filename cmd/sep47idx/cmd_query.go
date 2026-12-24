@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"io"
 
@@ -26,7 +27,8 @@ func runQuery(args []string, stdout, stderr io.Writer) int {
 	limit := fs.Int("limit", 50, "page size, 1..500")
 	cursor := fs.String("cursor", "", "opaque continuation cursor")
 	csvMode := fs.Bool("csv", false, "write CSV")
-	allPages := fs.Bool("all", false, "export all remaining pages (requires --csv)")
+	jsonlMode := fs.Bool("jsonl", false, "write one JSON object per line (JSONL)")
+	allPages := fs.Bool("all", false, "export all remaining pages (requires --csv or --jsonl)")
 	matchedVersion := fs.String("matched-version", "", "only contracts whose newest implemented version of a SEP is this ruleset version, e.g. sep41-v0.5.2; inferred tier, the default when --tier is not set")
 	if err := parse(fs, args); err != nil {
 		return readExit("query", err, stderr, jsonMode)
@@ -35,8 +37,9 @@ func runQuery(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return readExit("query", err, stderr, jsonMode)
 	}
-	if fs.NArg() != 0 || *limit < 1 || *limit > 500 || (*csvMode && cfg.JSON) || (*allPages && !*csvMode) {
-		return readExit("query", clierr.Newf("bad_request", "unexpected argument, invalid limit or conflicting --json/--csv or --all without --csv"), stderr, jsonMode)
+	multiMode := (*csvMode && *jsonlMode) || ((*csvMode || *jsonlMode) && cfg.JSON)
+	if fs.NArg() != 0 || *limit < 1 || *limit > 500 || multiMode || (*allPages && !*csvMode && !*jsonlMode) {
+		return readExit("query", clierr.Newf("bad_request", "unexpected argument, invalid limit or conflicting output flags or --all without --csv/--jsonl"), stderr, jsonMode)
 	}
 	seps, err := store.ParseSEPs(*all)
 	if err != nil {
@@ -81,6 +84,13 @@ func runQuery(args []string, stdout, stderr io.Writer) int {
 			if *allPages {
 				return nil
 			}
+		} else if *jsonlMode {
+			if err = exportQueryJSONL(ctx, stdout, page, filter, *allPages, s.Contracts); err != nil {
+				return err
+			}
+			if *allPages {
+				return nil
+			}
 		} else {
 			if _, err = fmt.Fprintf(stdout, "Tier: %s; %d contracts on this page\n", page.Tier, len(page.Contracts)); err != nil {
 				return err
@@ -104,6 +114,34 @@ func runQuery(args []string, stdout, stderr io.Writer) int {
 		return err
 	})
 	return readExit("query", err, stderr, jsonMode)
+}
+
+// exportQueryJSONL writes one contract JSON object per line, flushing each page
+// before fetching its successor. Each line is a self-contained JSON object.
+func exportQueryJSONL(ctx context.Context, out io.Writer, page store.Page, filter store.Filter, all bool, query func(context.Context, store.Filter) (store.Page, error)) error {
+	enc := json.NewEncoder(out)
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		for _, c := range page.Contracts {
+			if err := enc.Encode(c); err != nil {
+				return err
+			}
+		}
+		if !all || page.NextCursor == nil {
+			return nil
+		}
+		filter.Cursor = *page.NextCursor
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("JSONL export before cursor %q: %w", filter.Cursor, err)
+		}
+		var err error
+		page, err = query(ctx, filter)
+		if err != nil {
+			return fmt.Errorf("JSONL export before cursor %q: %w", filter.Cursor, err)
+		}
+	}
 }
 
 // exportQueryCSV flushes each bounded page before fetching its successor.

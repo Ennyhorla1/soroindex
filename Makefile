@@ -11,7 +11,7 @@ LDFLAGS   := -s -w -X main.version=$(VERSION)
 
 export CGO_ENABLED := 0
 
-.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs man cli-docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update vuln clean
+.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs docs-serve man cli-docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update vuln clean
 .PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update kill-resume clean
 
 all: lint test build
@@ -98,6 +98,10 @@ man:
 ## the command table; TestCLIDocsMatchTheBinary fails when they are stale
 cli-docs:
 	$(GO) test ./cmd/sep47idx -run '^TestCLIDocsMatchTheBinary$$' -count=1 -update
+
+## docs-serve: live-preview the docs site on http://127.0.0.1:8000 (needs docs/requirements.txt)
+docs-serve:
+	pip install -q -r docs/requirements.txt && mkdocs serve
 
 ## error-catalog: regenerate docs/errors.md from internal/clierr
 error-catalog:
