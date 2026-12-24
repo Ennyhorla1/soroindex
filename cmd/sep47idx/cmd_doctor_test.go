@@ -3,19 +3,20 @@ package main
 import (
 	"bytes"
 	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"strings"
-	"testing"
-
 	"github.com/Soroban-CII/soroindex/internal/config"
 	"github.com/Soroban-CII/soroindex/internal/store"
 	"github.com/stellar/go-stellar-sdk/strkey"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
 )
 
 func doctorRPC(t *testing.T, passphrase string, latest uint32) *httptest.Server {
@@ -355,5 +356,101 @@ func TestDoctorRejectsArguments(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := run([]string{"doctor", "extra"}, &out, &errb); code != exitError {
 		t.Fatalf("code = %d", code)
+	}
+}
+func TestDoctorStallCheck(t *testing.T) {
+	ctx := context.Background()
+	// Test stalled state (commit is old, RPC tip is ahead)
+	dir1 := t.TempDir()
+	dbPath1 := filepath.Join(dir1, "test.db")
+	s1, err := store.Open(ctx, dbPath1, store.Options{Passphrase: config.Testnet.Passphrase})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx1, err := s1.Begin(ctx)
+	if err != nil {
+		_ = s1.Close() // the test is failing already; this only releases the file
+		t.Fatal(err)
+	}
+	if err := tx1.SetState(ctx, store.KeyLastLedger, "100"); err != nil {
+		_ = tx1.Rollback() // the test is failing already
+		_ = s1.Close()     // the test is failing already; this only releases the file
+		t.Fatal(err)
+	}
+	if err := tx1.SetCheckpoint(ctx, store.Checkpoint{Ledger: 100, Hash: strings.Repeat("0", 64)}); err != nil {
+		_ = tx1.Rollback() // the test is failing already
+		_ = s1.Close()     // the test is failing already; this only releases the file
+		t.Fatal(err)
+	}
+	oldTime := time.Now().Add(-3 * time.Minute).Unix()
+	if err := tx1.SetLastCommitTime(ctx, oldTime); err != nil {
+		_ = tx1.Rollback() // the test is failing already
+		_ = s1.Close()     // the test is failing already; this only releases the file
+		t.Fatal(err)
+	}
+	if err := tx1.Commit(); err != nil {
+		_ = s1.Close() // the test is failing already; this only releases the file
+		t.Fatal(err)
+	}
+	_ = s1.Close() // the test is failing already; this only releases the file
+
+	srv1 := doctorRPC(t, config.Testnet.Passphrase, 105)
+	t.Setenv("SEP47IDX_DB", dbPath1)
+	t.Setenv("SEP47IDX_RPC_URL", srv1.URL)
+
+	var out1, errb1 bytes.Buffer
+	if code := run([]string{"doctor", "--json"}, &out1, &errb1); code != exitError {
+		t.Fatalf("stalled doctor expected exitError, got code=%d out=%s", code, out1.String())
+	}
+	r1 := doctorReportOf(t, out1.Bytes())
+	if doctorCheckStatus(r1, "stall") != doctorFail {
+		t.Fatalf("expected stall check to fail, got report: %+v", r1)
+	}
+
+	// Test non-stalled state (commit is recent)
+	dir2 := t.TempDir()
+	dbPath2 := filepath.Join(dir2, "test.db")
+	s2, err := store.Open(ctx, dbPath2, store.Options{Passphrase: config.Testnet.Passphrase})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx2, err := s2.Begin(ctx)
+	if err != nil {
+		_ = s2.Close() // the test is failing already; this only releases the file
+		t.Fatal(err)
+	}
+	if err := tx2.SetState(ctx, store.KeyLastLedger, "100"); err != nil {
+		_ = tx2.Rollback() // the test is failing already
+		_ = s2.Close()     // the test is failing already; this only releases the file
+		t.Fatal(err)
+	}
+	if err := tx2.SetCheckpoint(ctx, store.Checkpoint{Ledger: 100, Hash: strings.Repeat("0", 64)}); err != nil {
+		_ = tx2.Rollback() // the test is failing already
+		_ = s2.Close()     // the test is failing already; this only releases the file
+		t.Fatal(err)
+	}
+	recentTime := time.Now().Unix()
+	if err := tx2.SetLastCommitTime(ctx, recentTime); err != nil {
+		_ = tx2.Rollback() // the test is failing already
+		_ = s2.Close()     // the test is failing already; this only releases the file
+		t.Fatal(err)
+	}
+	if err := tx2.Commit(); err != nil {
+		_ = s2.Close() // the test is failing already; this only releases the file
+		t.Fatal(err)
+	}
+	_ = s2.Close() // the test is failing already; this only releases the file
+
+	srv2 := doctorRPC(t, config.Testnet.Passphrase, 105)
+	t.Setenv("SEP47IDX_DB", dbPath2)
+	t.Setenv("SEP47IDX_RPC_URL", srv2.URL)
+
+	var out2, errb2 bytes.Buffer
+	if code := run([]string{"doctor", "--json"}, &out2, &errb2); code != exitOK {
+		t.Fatalf("non-stalled doctor expected exitOK, got code=%d stderr=%s out=%s", code, errb2.String(), out2.String())
+	}
+	r2 := doctorReportOf(t, out2.Bytes())
+	if doctorCheckStatus(r2, "stall") != doctorPass {
+		t.Fatalf("expected stall check to pass, got report: %+v", r2)
 	}
 }

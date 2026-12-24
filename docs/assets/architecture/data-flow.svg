@@ -1,50 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 330" role="img" aria-labelledby="title desc">
-  <title id="title">Soroban index data flow</title>
-  <desc id="desc">Stellar RPC feeds sync and ingest, which write the SQLite index. The read-only HTTP API and CLI query the index.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" role="img" aria-labelledby="title desc">
+  <title id="title">Soroban index architecture</title>
+  <desc id="desc">Stellar RPC (internal/rpc) feeds the sync loop (internal/sync), and the data-lake source (internal/ingest) seeds ingest (internal/ingest). Ingest uses pkg/sepmeta, internal/claims and internal/match, and writes the SQLite index (internal/store). The HTTP API (internal/api) and the CLI (cmd/sep47idx) read it, and multi-network serve (internal/config) opens one store and RPC client per network.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
-      <path d="M0,0 L10,5 L0,10 z" fill="#43536b"/>
+      <path d="M0,0 L10,5 L0,10 z" fill="var(--edge)"/>
     </marker>
     <style>
-      .box { fill: #f4f7fb; stroke: #43536b; stroke-width: 2; rx: 12; }
-      .title { fill: #182433; font: 700 20px sans-serif; text-anchor: middle; }
-      .label { fill: #35445a; font: 15px sans-serif; text-anchor: middle; }
-      .arrow { fill: none; stroke: #43536b; stroke-width: 2.5; marker-end: url(#arrow); }
-      .rpc { fill: none; stroke: #687b91; stroke-width: 2; stroke-dasharray: 6 5; marker-end: url(#arrow); }
-      .note { fill: #56657a; font: italic 14px sans-serif; text-anchor: middle; }
+      :root { --bg: #ffffff; --box: #f4f7fb; --edge: #43536b; --title: #182433; --label: #35445a; --pkg: #1d4f91; --note: #56657a; }
+      @media (prefers-color-scheme: dark) {
+        :root { --bg: #141a22; --box: #1f2a3a; --edge: #9db0c8; --title: #f1f5fb; --label: #c5d1e2; --pkg: #8fc1ff; --note: #a9b8cc; }
+      }
+      .box { fill: var(--box); stroke: var(--edge); stroke-width: 2; rx: 12; }
+      .title { fill: var(--title); font: 700 19px sans-serif; text-anchor: middle; }
+      .pkg { fill: var(--pkg); font: 600 13px monospace; text-anchor: middle; }
+      .label { fill: var(--label); font: 14px sans-serif; text-anchor: middle; }
+      .arrow { fill: none; stroke: var(--edge); stroke-width: 2.5; marker-end: url(#arrow); }
+      .note { fill: var(--note); font: italic 13px sans-serif; text-anchor: middle; }
+      .bg { fill: var(--bg); }
     </style>
   </defs>
-  <rect class="box" x="30" y="95" width="190" height="120"/>
-  <text class="title" x="125" y="130">Stellar RPC</text>
-  <text class="label" x="125" y="160">getLedgers</text>
-  <text class="label" x="125" y="184">getLedgerEntries</text>
-
-  <rect class="box" x="270" y="95" width="200" height="120"/>
-  <text class="title" x="370" y="130">Sync + ingest</text>
-  <text class="label" x="370" y="160">extract ledger changes</text>
-  <text class="label" x="370" y="184">parse, claim, match</text>
-
-  <rect class="box" x="525" y="95" width="190" height="120"/>
-  <text class="title" x="620" y="130">SQLite index</text>
-  <text class="label" x="620" y="160">one transaction per batch</text>
-  <text class="label" x="620" y="184">current + historical data</text>
-
-  <rect class="box" x="800" y="35" width="190" height="110"/>
-  <text class="title" x="895" y="72">HTTP API</text>
-  <text class="label" x="895" y="100">read-only index</text>
-  <text class="label" x="895" y="123">JSON + event stream</text>
-
-  <rect class="box" x="800" y="190" width="190" height="110"/>
-  <text class="title" x="895" y="227">CLI</text>
-  <text class="label" x="895" y="255">query and inspect</text>
-  <text class="label" x="895" y="278">same indexed data</text>
-
-  <path class="arrow" d="M220 155 H258"/>
-  <path class="arrow" d="M470 155 H513"/>
-  <path class="arrow" d="M715 155 H755 V90 H788"/>
-  <path class="arrow" d="M715 155 H755 V245 H788"/>
-  <path class="rpc" d="M220 120 H238 V25 H895 V35"/>
-  <text class="note" x="560" y="19">live tip check</text>
-  <text class="note" x="1090" y="104">health also reads</text>
-  <text class="note" x="1090" y="125">the live RPC tip</text>
+  <rect class="bg" width="100%" height="100%"/>
+  <rect class="box" x="20" y="40" width="190" height="110"/>
+  <text class="title" x="115" y="68">RPC pool</text>
+  <text class="pkg" x="115" y="90">internal/rpc</text>
+  <text class="label" x="115" y="115">ordered URLs, failover</text>
+  <text class="label" x="115" y="137">getLedgers, getLedgerEntries</text>
+  <rect class="box" x="20" y="200" width="190" height="130"/>
+  <text class="title" x="115" y="228">Data-lake source</text>
+  <text class="pkg" x="115" y="250">internal/ingest</text>
+  <text class="label" x="115" y="275">datalake.go: Hubble CSV</text>
+  <text class="label" x="115" y="297">seeds a new index</text>
+  <rect class="box" x="250" y="40" width="200" height="110"/>
+  <text class="title" x="350" y="68">Sync loop</text>
+  <text class="pkg" x="350" y="90">internal/sync</text>
+  <text class="label" x="350" y="115">200-ledger batches</text>
+  <text class="label" x="350" y="137">--follow polls the tip</text>
+  <rect class="box" x="250" y="200" width="200" height="130"/>
+  <text class="title" x="350" y="228">Ingest</text>
+  <text class="pkg" x="350" y="250">internal/ingest</text>
+  <text class="label" x="350" y="275">prefetch workers</text>
+  <text class="label" x="350" y="297">queues failed Wasm fetches</text>
+  <rect class="box" x="490" y="200" width="200" height="130"/>
+  <text class="title" x="590" y="228">Read and match</text>
+  <text class="pkg" x="590" y="250">pkg/sepmeta</text>
+  <text class="label" x="590" y="275">internal/claims</text>
+  <text class="label" x="590" y="297">internal/match, rules/</text>
+  <rect class="box" x="730" y="120" width="200" height="150"/>
+  <text class="title" x="830" y="148">SQLite index</text>
+  <text class="pkg" x="830" y="170">internal/store</text>
+  <text class="label" x="830" y="195">one transaction per batch</text>
+  <text class="label" x="830" y="217">wasm_fetch_queue, migrations/</text>
+  <text class="label" x="830" y="239">online backup (VACUUM INTO)</text>
+  <rect class="box" x="970" y="40" width="210" height="110"/>
+  <text class="title" x="1075" y="68">HTTP API</text>
+  <text class="pkg" x="1075" y="90">internal/api</text>
+  <text class="label" x="1075" y="115">read-only JSON /v1</text>
+  <text class="label" x="1075" y="137">upgrade stream (SSE)</text>
+  <rect class="box" x="970" y="200" width="210" height="110"/>
+  <text class="title" x="1075" y="228">CLI</text>
+  <text class="pkg" x="1075" y="250">cmd/sep47idx</text>
+  <text class="label" x="1075" y="275">query, inspect, serve</text>
+  <text class="label" x="1075" y="297">export (CSV) and backup</text>
+  <rect class="box" x="970" y="360" width="210" height="90"/>
+  <text class="title" x="1075" y="388">Multi-network serve</text>
+  <text class="pkg" x="1075" y="410">internal/config</text>
+  <text class="label" x="1075" y="435">one store + RPC per network</text>
+  <path class="arrow" d="M210,95 H250"/>
+  <path class="arrow" d="M350,150 V200"/>
+  <path class="arrow" d="M210,265 H250"/>
+  <path class="arrow" d="M450,265 H490"/>
+  <path class="arrow" d="M400,200 V175 H730"/>
+  <path class="arrow" d="M690,265 H710 V245 H730"/>
+  <path class="arrow" d="M930,160 L970,110"/>
+  <path class="arrow" d="M930,235 L970,250"/>
+  <path class="arrow" d="M830,270 V405 H970"/>
+  <text class="note" x="560" y="165">changes and claims, one transaction per batch</text>
+  <text class="note" x="400" y="420">The API uses the RPC client only for the live tip in /v1/health.</text>
 </svg>

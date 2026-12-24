@@ -350,21 +350,18 @@ is the strongest realistic attacker against the index's integrity.
 - **Attacker**: a network attacker on the path to the provider; or anyone who can read the operator's process
   list, shell history or logs.
 - **Impact**: plain HTTP provides no transport integrity. Credentials embedded in a URL may be exposed.
-- **Mitigation as it exists**: the default endpoints for testnet and futurenet are HTTPS; mainnet has no default,
-  so the operator must supply one. Since [#95](https://github.com/Soroban-CII/soroindex/issues/95), a URL with a
-  userinfo component is refused at start-up (`ErrCredentialsInURL`). Credentials go in
-  `--rpc-header-name`/`--rpc-header-value`, the value is never logged or stored, and both must be set together. A
-  multi-network `--rpc-url mainnet=<url>,testnet=<url>` is validated per URL (`ValidateRPCURLs`). Before the
-  #296 branch, the whole map string was passed to `url.Parse`, which always failed on such a value, so no
-  per-network URL was ever checked. The client never logs response bodies: retry logs carry the method, attempt,
-  wait and error only.
-- **Enforced by**: `internal/config/config.go` (`ValidateRPCURL`, `ValidateRPCURLs`, `ErrCredentialsInURL`,
-  `Testnet.DefaultRPCURL`, `Futurenet.DefaultRPCURL`); `internal/config/fuzz_test.go` (`TestValidateRPCURLs`,
-  `TestRegisterCommonAcceptsMultiNetworkRPCURL`, and `FuzzApplyFile`, which checks that no accepted config yields a
-  credentialed URL); `internal/rpc/client.go` (`New`, the `"rpc retry"` log call).
-- **The gap**: no code rejects an `http://` URL. A token passed in the URL's **query string** is not userinfo, so
-  it is accepted, and `sync_state.rpc_url` stores the configured URL verbatim in the database.
-- **Status**: **tracking pending** for both (HTTPS-only remote URLs; query-string tokens).
+- **Mitigation**: `config.ValidateRPCURL` refuses plain `http://` for non-loopback hosts. `config.RedactURL`
+  masks credentials and query parameters in all logs, doctor diagnostics, and the index's internal state
+  storage (`sync_state.rpc_url`). A URL with a userinfo component is refused at start-up (`ErrCredentialsInURL`).
+  Credentials go in `--rpc-header-name`/`--rpc-header-value`, the value is never logged or stored, and both must be
+  set together. A multi-network `--rpc-url mainnet=<url>,testnet=<url>` is validated per URL (`ValidateRPCURLs`).
+- **Enforced by**: `internal/config/config.go` (`ValidateRPCURL`, `ValidateRPCURLs`, `RedactURL`,
+  `ErrCredentialsInURL`, `Common.RedactedRPCURL`, `Testnet.DefaultRPCURL`, `Futurenet.DefaultRPCURL`);
+  `cmd/sep47idx/cmd_doctor.go` (uses `RedactedRPCURL` in reporting); `cmd/sep47idx/cmd_sync.go` (logs the
+  redacted URL on network mismatch); `internal/config/fuzz_test.go` (`TestValidateRPCURLs`,
+  `TestRegisterCommonAcceptsMultiNetworkRPCURL`, and `FuzzApplyFile`); `internal/rpc/client.go` (`New`, the
+  `"rpc retry"` log call).
+- **Residual risk**: none known for transport or secrets; the indexer correctly refuses and redacts.
 
 ### T2.9 Retry storm amplifying a provider outage
 

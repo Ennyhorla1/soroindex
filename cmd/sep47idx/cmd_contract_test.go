@@ -277,3 +277,107 @@ func TestContractHistoryChangesUpgradeFullToPartial(t *testing.T) {
 func slicesEqual(a, b []int) bool {
 	return slices.Equal(a, b)
 }
+
+// lifetimeFixture indexes one contract; with is true it records a TTL and the
+// provenance of its current version.
+func lifetimeFixture(t *testing.T, with bool) (string, string) {
+	t.Helper()
+	db := filepath.Join(t.TempDir(), "testnet.db")
+	ctx := context.Background()
+	s, err := store.Open(ctx, db, store.Options{Passphrase: config.Testnet.Passphrase})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	id, err := strkey.Encode(strkey.VersionByteContract, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := strings.Repeat("c", 64)
+	row := store.ContractRow{ID: id, Kind: "wasm", CurrentWasmHash: hash}
+	ver := store.Version{ContractID: id, WasmHash: hash, FromLedger: 10}
+	if with {
+		live := uint32(123456)
+		row.LiveUntilLedger = &live
+		ver.CreatedTxHash = strings.Repeat("d", 64)
+		ver.CreatedSourceAccount = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7"
+	}
+	tx, err := s.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.UpsertWasm(ctx, store.WasmRow{Hash: hash, MetaJSON: "[]", ParseStatus: "ok", ParserVersion: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.UpsertContract(ctx, row); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.SetVersion(ctx, ver); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.SetLastLedger(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	return db, id
+}
+
+func TestContractCLITTLAndProvenance(t *testing.T) {
+	t.Run("recorded values appear in human and JSON output", func(t *testing.T) {
+		db, id := lifetimeFixture(t, true)
+		t.Setenv("SEP47IDX_DB", db)
+		var out, errb bytes.Buffer
+		if code := run([]string{"contract", id}, &out, &errb); code != 0 {
+			t.Fatal(code, errb.String())
+		}
+		for _, want := range []string{
+			"Live until ledger: 123456\n",
+			"Created by transaction: " + strings.Repeat("d", 64) + "\n",
+			"Created by source account: GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7\n",
+		} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("human output lacks %q:\n%s", want, out.String())
+			}
+		}
+		out.Reset()
+		if code := run([]string{"contract", id, "--json"}, &out, &errb); code != 0 {
+			t.Fatal(code, errb.String())
+		}
+		var got contractOutput
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.LiveUntilLedger == nil || *got.LiveUntilLedger != 123456 || got.CreatedTxHash == nil || *got.CreatedTxHash != strings.Repeat("d", 64) ||
+			got.CreatedSourceAccount == nil || *got.CreatedSourceAccount != "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7" {
+			t.Fatalf("got %+v", got)
+		}
+	})
+	t.Run("unknown values print unknown and are null in JSON", func(t *testing.T) {
+		db, id := lifetimeFixture(t, false)
+		t.Setenv("SEP47IDX_DB", db)
+		var out, errb bytes.Buffer
+		if code := run([]string{"contract", id}, &out, &errb); code != 0 {
+			t.Fatal(code, errb.String())
+		}
+		for _, want := range []string{"Live until ledger: unknown (TTL not observed)\n", "Created by transaction: unknown\n", "Created by source account: unknown\n"} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("human output lacks %q:\n%s", want, out.String())
+			}
+		}
+		out.Reset()
+		if code := run([]string{"contract", id, "--json"}, &out, &errb); code != 0 {
+			t.Fatal(code, errb.String())
+		}
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal(out.Bytes(), &raw); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"live_until_ledger", "created_tx_hash", "created_source_account"} {
+			if v, ok := raw[key]; !ok || string(v) != "null" {
+				t.Errorf("%s = %s (present %t), want null", key, v, ok)
+			}
+		}
+	})
+}

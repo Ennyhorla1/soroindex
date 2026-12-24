@@ -1,0 +1,7 @@
+# Require maintainer review for the highest-risk paths.
+# Maintainers are listed in README.md.
+
+rules/                    @ciscokwiz
+migrations/               @ciscokwiz
+.github/workflows/        @ciscokwiz
+pkg/sepmeta/              @ciscokwiz

@@ -162,6 +162,7 @@ var snapshotSchemas = []struct{ prefix, schema string }{
 	{"contract_", "contract-detail"},
 	{"history_", "contract-history"},
 	{"wasm_", "wasm-detail"},
+	{"networks", "networks"},
 	{"seps", "sep-page"},
 	{"stats_toolchains", "toolchain-stats"},
 	{"stats_history", "stats-history"},

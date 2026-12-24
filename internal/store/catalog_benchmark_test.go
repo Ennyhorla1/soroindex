@@ -18,7 +18,7 @@ import (
 func BenchmarkContractsMillionClaims(b *testing.B) {
 	ctx := context.Background()
 	db := filepath.Join(b.TempDir(), "million.db")
-	s, err := Open(ctx, db, Options{Passphrase: "benchmark"})
+	s, err := Open(ctx, db, Options{Passphrase: "benchmark", Pragmas: benchPragmas(b)})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func BenchmarkContractsMillionClaims(b *testing.B) {
 	if err = s.Close(); err != nil {
 		b.Fatal(err)
 	}
-	ro, err := Open(ctx, db, Options{Passphrase: "benchmark", ReadOnly: true})
+	ro, err := Open(ctx, db, Options{Passphrase: "benchmark", ReadOnly: true, Pragmas: benchPragmas(b)})
 	if err != nil {
 		b.Fatal(err)
 	}

@@ -107,7 +107,7 @@ func parseExposition(t *testing.T, text string) ([]sample, map[string]string) {
 		}
 		if rest, ok := strings.CutPrefix(line, "# TYPE "); ok {
 			f := strings.Fields(rest)
-			if len(f) != 2 || (f[1] != "counter" && f[1] != "histogram") {
+			if len(f) != 2 || (f[1] != "counter" && f[1] != "histogram" && f[1] != "gauge") {
 				t.Fatalf("bad TYPE line %q", line)
 			}
 			types[f[0]] = f[1]
@@ -154,7 +154,7 @@ func TestMetricsExposeCountsAndHistogramsInPrometheusFormat(t *testing.T) {
 		t.Fatalf("%d %q", w.Code, w.Header().Get("Content-Type"))
 	}
 	samples, types := parseExposition(t, w.Body.String())
-	if types["soroindex_http_requests_total"] != "counter" || types["soroindex_http_request_duration_seconds"] != "histogram" {
+	if types["soroindex_http_requests_total"] != "counter" || types["soroindex_http_request_duration_seconds"] != "histogram" || types["soroindex_open_streams"] != "gauge" {
 		t.Fatalf("%v", types)
 	}
 	counts := map[string]float64{}

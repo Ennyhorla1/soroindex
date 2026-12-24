@@ -1,5 +1,20 @@
 # Security policy
 
+## Supported versions
+
+The table below lists which release lines receive security fixes.
+
+| Release line | Supported |
+| --- | --- |
+| Latest release (`v0.x`) | Yes — patch releases are issued for confirmed security vulnerabilities. |
+| Older minor releases | No — upgrade to the latest release. |
+
+**Policy for older releases.** Only the most recent release receives security fixes.
+If you are on an older release, upgrade to the latest version.
+Backports to older release lines are not provided unless a named operator contracts for them separately.
+
+> **Maintainer note:** update this table at every release (see MAINTAINING.md).
+
 ## Reporting a vulnerability
 
 Report vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/Soroban-CII/soroindex/security/advisories/new): open the repository's **Security** tab and choose **Report a vulnerability** (private vulnerability reporting). Do not open a public issue for a vulnerability.

@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/Soroban-CII/soroindex/internal/api"
@@ -556,4 +559,171 @@ func TestAPIErrorAs(t *testing.T) {
 	if apiErr.Code != "not_found" {
 		t.Fatal("wrong code")
 	}
+}
+
+// TestRetryOnRateLimit verifies that the client retries a 429 response and
+// honours the Retry-After header.
+func TestRetryOnRateLimit(t *testing.T) {
+	attempts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		if attempts < 3 {
+			w.Header().Set("Retry-After", "0") // zero delay so the test is fast
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"contracts":[],"next_cursor":null,"parser_version":"1","tier":"declared"}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient(srv.URL, WithRetry(RetryConfig{
+		MaxAttempts: 4,
+		BaseDelay:   time.Millisecond,
+		MaxDelay:    10 * time.Millisecond,
+	}))
+	_, err := c.Contracts(context.Background(), ContractsFilter{Tier: "declared"})
+	if err != nil {
+		t.Fatalf("unexpected error after retries: %v", err)
+	}
+	if attempts != 3 {
+		t.Fatalf("want 3 attempts (2 429s + 1 success), got %d", attempts)
+	}
+}
+
+// TestRetryExhausted verifies that the client returns the error after all
+// retry attempts are used.
+func TestRetryExhausted(t *testing.T) {
+	attempts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		w.Header().Set("Retry-After", "0")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":{"code":"rate_limited","message":"slow down"}}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient(srv.URL, WithRetry(RetryConfig{
+		MaxAttempts: 3,
+		BaseDelay:   time.Millisecond,
+		MaxDelay:    5 * time.Millisecond,
+	}))
+	_, err := c.Contracts(context.Background(), ContractsFilter{Tier: "declared"})
+	if err == nil {
+		t.Fatal("expected error when all retries exhausted")
+	}
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Code != "rate_limited" {
+		t.Fatalf("want rate_limited APIError, got %v", err)
+	}
+	if attempts != 3 {
+		t.Fatalf("want 3 attempts, got %d", attempts)
+	}
+}
+
+// TestRetryOn5xx verifies that the client retries on a 503 response.
+func TestRetryOn5xx(t *testing.T) {
+	attempts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		if attempts == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte("unavailable"))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"contracts":[],"next_cursor":null,"parser_version":"1","tier":"declared"}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient(srv.URL, WithRetry(RetryConfig{
+		MaxAttempts: 2,
+		BaseDelay:   time.Millisecond,
+		MaxDelay:    5 * time.Millisecond,
+	}))
+	_, err := c.Contracts(context.Background(), ContractsFilter{Tier: "declared"})
+	if err != nil {
+		t.Fatalf("unexpected error after retry: %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("want 2 attempts, got %d", attempts)
+	}
+}
+
+// TestRetryContextCancellation verifies that in-flight retry waits respect
+// context cancellation.
+func TestRetryContextCancellation(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// Always return 429 with a long Retry-After so the client must wait.
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	c := NewClient(srv.URL, WithRetry(RetryConfig{
+		MaxAttempts: 4,
+		BaseDelay:   time.Minute, // ensure delay is long; Retry-After header overrides
+		MaxDelay:    time.Hour,
+	}))
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.Contracts(ctx, ContractsFilter{Tier: "declared"})
+		done <- err
+	}()
+
+	// Give the goroutine time to receive the first 429 and enter the wait.
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("want context.Canceled, got %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for context cancellation to propagate")
+	}
+}
+
+// An event is one event however the body is split into reads: before the
+// parser read line by line, a read that ended inside a line cut the event in
+// two and the halves were dropped as malformed.
+func TestParseSSESplitReads(t *testing.T) {
+	stream := "retry: 5000\n\nid: 7\ndata: {\"contract_id\":\"CA\",\"ledger\":7}\n\n" +
+		": comment\r\nid: 9\r\ndata: {\"contract_id\":\"CB\",\"ledger\":9}\r\n\r\n" +
+		"data: not json\n\n" +
+		"id: 11\ndata: {\"contract_id\":\"CC\",\"ledger\":11}" // no blank line before EOF
+	tests := []struct {
+		name   string
+		reader io.Reader
+	}{
+		{"whole body in one read", strings.NewReader(stream)},
+		{"one byte per read", iotest.OneByteReader(strings.NewReader(stream))},
+		{"reads that end mid-line", iotest.HalfReader(strings.NewReader(stream))},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []uint32
+			err := parseSSE(tc.reader, func(c VersionChange) error {
+				got = append(got, c.Ledger)
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, []uint32{7, 9, 11}) {
+				t.Fatalf("ledgers = %v, want [7 9 11]", got)
+			}
+		})
+	}
+	t.Run("a handler error stops the stream", func(t *testing.T) {
+		stop := errors.New("stop")
+		calls := 0
+		err := parseSSE(strings.NewReader(stream), func(VersionChange) error { calls++; return stop })
+		if !errors.Is(err, stop) || calls != 1 {
+			t.Fatalf("err = %v after %d calls, want stop after 1", err, calls)
+		}
+	})
 }

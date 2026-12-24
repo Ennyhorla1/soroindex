@@ -86,16 +86,19 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return readExit("inspect", err, stderr, jsonMode)
 	}
-	ix := &ingest.Indexer{Rules: ruleFiles, Matcher: match.Matcher{PartialThreshold: *threshold}, Limits: lim,
+	ix := &ingest.Indexer{Rules: ruleFiles, Matcher: match.Matcher{PartialThreshold: *threshold}.WithRules(ruleFiles), Limits: lim,
 		Claims: claims.Default(lim), Log: slog.New(slog.NewJSONHandler(stderr, nil)), Now: time.Now, Versions: versions.Highest}
 	inspectFile := func(path string) (ingest.Evidence, error) {
-		code, err := readWasmFile(path, lim.MaxWasmBytes)
+		// Open the file so InspectAt can use ReadCustomSectionsAt: the whole
+		// module is never loaded into memory, only the custom section payloads.
+		f, size, err := openWasmFile(path, lim.MaxWasmBytes)
 		if err != nil {
 			return ingest.Evidence{}, err
 		}
+		defer func() { _ = f.Close() }() // read-only handle
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		return ix.Inspect(ctx, code)
+		return ix.InspectAt(ctx, f, size)
 	}
 
 	targets, multi := collectWasm(paths, *maxDepth)
@@ -294,7 +297,7 @@ func collectWasm(paths []string, maxDepth int) (targets []wasmTarget, multi bool
 	for _, p := range paths {
 		info, err := os.Stat(p)
 		if err != nil || !info.IsDir() {
-			// A missing or unreadable path is reported by readWasmFile with
+			// A missing or unreadable path is reported by openWasmFile with
 			// the same error a single-file run gives.
 			add(wasmTarget{path: p})
 			continue
@@ -350,27 +353,31 @@ func dirDepth(root, dir string) int {
 	return strings.Count(filepath.ToSlash(rel), "/") + 1
 }
 
-// readWasmFile reads at most limit bytes. A larger file is refused before it
-// is read into memory: the indexer's total Wasm limit would reject it too.
-func readWasmFile(path string, limit int) ([]byte, error) {
+// openWasmFile opens the file at path, checks that it is within limit bytes,
+// and returns the open handle and its size.  The caller is responsible for
+// closing the returned *os.File.  The file is opened read-only; the whole
+// module is never loaded into memory — InspectAt calls ReadCustomSectionsAt
+// on the handle to read only the custom sections.
+func openWasmFile(path string, limit int) (*os.File, int64, error) {
 	f, err := os.Open(path) // #nosec G304 G703 -- the operator names the local file to inspect; it is only read
 	if errors.Is(err, iofs.ErrNotExist) {
 		// The operator named a path that is not there: bad input, not an
 		// internal failure.
-		return nil, clierr.Newf("bad_request", "%v", err)
+		return nil, 0, clierr.Newf("bad_request", "%v", err)
 	}
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	defer func() { _ = f.Close() }() // read-only handle
-	code, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	fi, err := f.Stat()
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+		_ = f.Close()
+		return nil, 0, fmt.Errorf("stat %s: %w", path, err)
 	}
-	if len(code) > limit {
-		return nil, fmt.Errorf("%s: %w: larger than the %d-byte total Wasm limit", path, sepmeta.ErrLimit, limit)
+	if fi.Size() > int64(limit) {
+		_ = f.Close()
+		return nil, 0, fmt.Errorf("%s: %w: larger than the %d-byte total Wasm limit", path, sepmeta.ErrLimit, limit)
 	}
-	return code, nil
+	return f, fi.Size(), nil
 }
 
 func hasRule(files []match.RuleFile, sep int) bool {

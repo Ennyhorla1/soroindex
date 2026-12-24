@@ -34,6 +34,25 @@ characters. Invalid input returns 400; absent resources return 404. Unknown
 paths return 404. Collections return 200 with an empty array when nothing matches.
 Errors use `{"error":{"code":"not_found|bad_request|rate_limited|internal","message":"..."}}`.
 
+### Error codes and statuses
+
+The API uses the following code/status pairs. Examples were captured from
+`go test ./internal/api -run TestDocumentedErrorExamples -v` against fixture
+databases:
+
+| Code | HTTP status | When returned | Captured request and response |
+| --- | --- | --- | --- |
+| `not_found` | 404 Not Found | The requested endpoint or contract is absent. | `GET /v2/contracts` → `{"error":{"code":"not_found","message":"endpoint not found"}}` |
+| `bad_request` | 400 Bad Request | A query parameter, identifier, or filter is invalid. | `GET /v1/health?extra=1` → `{"error":{"code":"bad_request","message":"health takes no query parameters"}}` |
+| `bad_request` | 405 Method Not Allowed | The request uses a method other than GET. | `POST /v1/health` → `{"error":{"code":"bad_request","message":"only GET is supported"}}` |
+| `rate_limited` | 429 Too Many Requests | The peer IP exceeds the configured per-minute request limit. | With `--rate-limit 1`, the second `GET /v1/stats` from one IP → `{"error":{"code":"rate_limited","message":"request limit exceeded"}}` |
+| `internal` | 500 Internal Server Error | The index cannot read or encode its own data, or an endpoint fails internally. | `GET /v1/health` with malformed stored sync progress → `{"error":{"code":"internal","message":"invalid sync progress"}}` |
+| `internal` | 503 Service Unavailable | The live ledger tip is unavailable or behind the index. | `GET /v1/health` when the RPC request fails → `{"error":{"code":"internal","message":"latest ledger unavailable"}}` |
+
+Error responses do not expose provider or database details. The `internal` code
+uses both 500 and 503: the status distinguishes an internal processing failure
+from an unavailable dependency.
+
 A server started with one `--db` serves that network. If it is started with
 `--db mainnet=<path>,testnet=<path>`, every endpoint requires
 `network=mainnet` or `network=testnet`; omitting it, repeating it or naming an
@@ -69,7 +88,17 @@ version; restart paging without a cursor`. Drop the cursor and start again. An
 edited or malformed cursor, including one whose checksum fails, answers `400`
 with only `invalid cursor`. The checksum catches edits and corruption; it is not a
 secret, and a cursor holds nothing but a public contract ID. Contract history
-cursors have their own format and are not covered by this stamp.
+cursors have their own format and are not covered by this stamp. A bad history
+or `/v1/seps` cursor answers `400` `bad_request` with `invalid identifier, filter
+or cursor`.
+
+Use a cursor only to fetch the next page of the query that returned it, and do
+not store it for later: an upgrade can invalidate it at any time, so be ready to
+restart from the first page. The server does not check that the filters are
+unchanged. A `/v1/contracts` cursor sent with different filters is accepted and
+returns only the matches that sort after its contract ID, silently skipping the
+rest.
+
 `last_protocol` (in `/v1/health` and `/v1/stats`) is the protocol version the
 last indexed ledger closed under. It is `null` until a sync batch records one, so
 a seed-only index reports `null`. The other health fields keep their meaning.
@@ -104,8 +133,33 @@ from the JSON tag and the CSV media type, so a JSON tag never revalidates a CSV
 body or the reverse.
 
 Error responses carry no `ETag`. `/v1/health` (it reports the live RPC tip),
-`/v1/events/upgrades` (a stream) and `/v1/stats/history` (it serves report data
-built into the binary, which the index position does not track) are not tagged.
+`/v1/networks`, `/v1/events/upgrades` (a stream) and `/v1/stats/history` (it
+serves report data built into the binary, which the index position does not
+track) are not tagged.
+
+### Cache-Control
+
+| Route | `Cache-Control` |
+| --- | --- |
+| `/v1/contracts`, `/contracts` | `public, max-age=N` |
+| `/v1/contracts/{id}`, `/v1/contracts/{id}/history` | `public, max-age=N` |
+| `/v1/wasm/{hash}` | `public, max-age=N` |
+| `/v1/seps`, `/v1/stats`, `/v1/stats/toolchains` | `public, max-age=N` |
+| `/v1/health` | `no-store` |
+| `/v1/events/upgrades` | `no-store` |
+| `/metrics`, unknown paths and error responses | `no-store` |
+
+`N` is `serve --cache-max-age` in seconds (`SEP47IDX_CACHE_MAX_AGE`, or
+`cache-max-age` in the config file). The default is `10s`, the sync
+`--interval` in the [self-hosting units](self-hosting.md#systemd-units); set it
+to your own poll interval. `0` sends `no-cache`, so caches must revalidate with
+the `ETag`. A `304` carries the same `Cache-Control` as the `200`.
+
+Responses differ by network. The network is selected by the `network` query
+parameter, which is part of the URL and therefore of the cache key, and
+cacheable responses name it in `X-Index-Network`. A shared cache also stores
+the other headers of a response, including `X-Request-ID` and, with
+`--rate-limit`, the `RateLimit-*` values.
 
 Captured from the test fixture server (`/v1/seps`, last ledger 100), not from
 testnet:
@@ -279,6 +333,7 @@ This section is generated from [openapi.yaml](openapi.yaml) (OpenAPI 3.1.0). Edi
 | `GET /v1/contracts/{id}` | Retrieve full detail for one contract |
 | `GET /v1/contracts/{id}/history` | Claims for every Wasm version of a contract |
 | `GET /v1/wasm/{hash}` | Parsed meta, claims, anomalies, and interface matches for one Wasm hash |
+| `GET /v1/networks` | Networks this server serves |
 | `GET /v1/seps` | Live contract counts per SEP number and trust tier |
 | `GET /v1/stats` | Stored adoption numbers, anomalies, and sync state |
 | `GET /v1/stats/toolchains` | Toolchain versions of the measured code, with declaration and SEP-41 match rates |
@@ -423,6 +478,21 @@ Errors stay JSON.
 | 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `Error`; header `Retry-After` |
 | 500 | Internal server error | `Error` |
 
+### `GET /v1/networks`
+
+Networks this server serves.
+
+Lists every served network with its passphrase, last synced ledger and
+parser version, sorted by network name. Takes no query parameters and
+does not need `network`, so a client of a multi-network server can
+call it first. Reads only the stores, never the RPC.
+
+| Status | Meaning | Body |
+| --- | --- | --- |
+| 200 | Served networks | `Networks` |
+| 400 | Invalid parameter or cursor | `Error` |
+| 500 | Internal server error | `Error` |
+
 ### `GET /v1/seps`
 
 Live contract counts per SEP number and trust tier.
@@ -552,7 +622,10 @@ Resume with `since` or the `Last-Event-ID` header; the header takes precedence.
 before the stream starts, like every other query parameter, and apply to a
 resumed stream exactly as to a new one. Events of one ledger are never split
 across reads, so resuming after the last `id` received loses nothing.
-Connection limits and idle timeouts follow the server's settings.
+Connection limits and idle timeouts follow the server's settings. The server caps
+the open streams in total (`--max-streams`, default 1000) and per peer IP
+(`--max-streams-per-ip`, default 20); a request over a cap gets 429 `rate_limited`
+with `Retry-After: 5`. On shutdown every open stream ends.
 
 | Parameter | In | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -1002,6 +1075,12 @@ Wasm hashes and contracts
 | `kind` | string: `wasm`, `wasm_ref`, `sac` | yes |  |
 | `exec_ref` | `ExecRef` or null | yes | CAP-85 executable reference; null unless kind is wasm_ref |
 
+#### `Networks`
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `networks` | array of object | yes |  |
+
 #### `Error`
 
 | Field | Type | Required | Description |
@@ -1016,7 +1095,7 @@ Every error response has an `Error` body, `{"error":{"code":"...","message":"...
 | --- | --- | --- |
 | 400 | Invalid parameter or cursor | every endpoint |
 | 404 | Resource not found | `GET /v1/contracts/{id}`, `GET /v1/contracts/{id}/history`, `GET /v1/wasm/{hash}` |
-| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | every endpoint |
+| 429 | `serve --rate-limit` is set and this client IP used its per-minute budget | `GET /v1/contracts`, `GET /contracts`, `GET /v1/contracts/{id}`, `GET /v1/contracts/{id}/history`, `GET /v1/wasm/{hash}`, `GET /v1/seps`, `GET /v1/stats`, `GET /v1/stats/toolchains`, `GET /v1/stats/history`, `GET /v1/rules`, `GET /v1/health`, `GET /v1/events/upgrades` |
 | 500 | Internal server error | every endpoint |
 | 503 | The RPC tip cannot be read, or is behind the index | `GET /v1/health` |
 
@@ -1481,8 +1560,10 @@ GET /v1/contracts?implements=41&tier=inferred
   "ruleset_versions": {
     "40": "sep40-v0.1.0",
     "41": "sep41-v0.5.2",
+    "44": "sep44-v0.2.1",
     "50": "sep50-v0.2.0",
-    "56": "sep56-v0.1.2-r1"
+    "56": "sep56-v0.1.2-r1",
+    "61": "sep61-v0.0.1"
   }
 }
 ```
@@ -1605,6 +1686,24 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACHTU
       "anomaly": null
     },
     {
+      "sep": 44,
+      "declared": false,
+      "inferred": {
+        "status": "mismatch",
+        "ruleset_version": "sep44-v0.2.1",
+        "missing": [
+          "sep-41",
+          "transfer_memo"
+        ],
+        "mismatched": [],
+        "matched_version": null
+      },
+      "verified": null,
+      "protocol": false,
+      "source": "interface-match",
+      "anomaly": null
+    },
+    {
       "sep": 50,
       "declared": false,
       "inferred": {
@@ -1758,6 +1857,25 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACHTU
             }
           }
         ],
+        "matched_version": null
+      },
+      "verified": null,
+      "protocol": false,
+      "source": "interface-match",
+      "anomaly": null
+    },
+    {
+      "sep": 61,
+      "declared": false,
+      "inferred": {
+        "status": "mismatch",
+        "ruleset_version": "sep61-v0.0.1",
+        "missing": [
+          "authorize_trustline",
+          "is_authorized",
+          "is_eligible"
+        ],
+        "mismatched": [],
         "matched_version": null
       },
       "verified": null,
@@ -1835,6 +1953,24 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPWAU
       "anomaly": null
     },
     {
+      "sep": 44,
+      "declared": false,
+      "inferred": {
+        "status": "mismatch",
+        "ruleset_version": "sep44-v0.2.1",
+        "missing": [
+          "sep-41",
+          "transfer_memo"
+        ],
+        "mismatched": [],
+        "matched_version": null
+      },
+      "verified": null,
+      "protocol": false,
+      "source": "interface-match",
+      "anomaly": null
+    },
+    {
       "sep": 50,
       "declared": false,
       "inferred": {
@@ -1988,6 +2124,25 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPWAU
             }
           }
         ],
+        "matched_version": null
+      },
+      "verified": null,
+      "protocol": false,
+      "source": "interface-match",
+      "anomaly": null
+    },
+    {
+      "sep": 61,
+      "declared": false,
+      "inferred": {
+        "status": "mismatch",
+        "ruleset_version": "sep61-v0.0.1",
+        "missing": [
+          "authorize_trustline",
+          "is_authorized",
+          "is_eligible"
+        ],
+        "mismatched": [],
         "matched_version": null
       },
       "verified": null,
@@ -2070,6 +2225,24 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           },
           "protocol": false,
           "source": "sep47-meta",
+          "anomaly": null
+        },
+        {
+          "sep": 44,
+          "declared": false,
+          "inferred": {
+            "status": "mismatch",
+            "ruleset_version": "sep44-v0.2.1",
+            "missing": [
+              "sep-41",
+              "transfer_memo"
+            ],
+            "mismatched": [],
+            "matched_version": null
+          },
+          "verified": null,
+          "protocol": false,
+          "source": "interface-match",
           "anomaly": null
         },
         {
@@ -2232,6 +2405,25 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "protocol": false,
           "source": "interface-match",
           "anomaly": null
+        },
+        {
+          "sep": 61,
+          "declared": false,
+          "inferred": {
+            "status": "mismatch",
+            "ruleset_version": "sep61-v0.0.1",
+            "missing": [
+              "authorize_trustline",
+              "is_authorized",
+              "is_eligible"
+            ],
+            "mismatched": [],
+            "matched_version": null
+          },
+          "verified": null,
+          "protocol": false,
+          "source": "interface-match",
+          "anomaly": null
         }
       ]
     },
@@ -2279,6 +2471,24 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "verified": null,
           "protocol": false,
           "source": "sep47-meta",
+          "anomaly": null
+        },
+        {
+          "sep": 44,
+          "declared": false,
+          "inferred": {
+            "status": "mismatch",
+            "ruleset_version": "sep44-v0.2.1",
+            "missing": [
+              "sep-41",
+              "transfer_memo"
+            ],
+            "mismatched": [],
+            "matched_version": null
+          },
+          "verified": null,
+          "protocol": false,
+          "source": "interface-match",
           "anomaly": null
         },
         {
@@ -2443,6 +2653,25 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "protocol": false,
           "source": "interface-match",
           "anomaly": null
+        },
+        {
+          "sep": 61,
+          "declared": false,
+          "inferred": {
+            "status": "mismatch",
+            "ruleset_version": "sep61-v0.0.1",
+            "missing": [
+              "authorize_trustline",
+              "is_authorized",
+              "is_eligible"
+            ],
+            "mismatched": [],
+            "matched_version": null
+          },
+          "verified": null,
+          "protocol": false,
+          "source": "interface-match",
+          "anomaly": null
         }
       ],
       "changes": {
@@ -2551,6 +2780,29 @@ GET /v1/wasm/2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880
       "matched_variants": {
         "transfer.inputs[1]": "MuxedAddress"
       },
+      "extra": [
+        "mint",
+        "upgrade",
+        "__constructor"
+      ],
+      "coverage": {
+        "required_ok": 8,
+        "optional_ok": 0,
+        "extra": 3
+      },
+      "matched_version": null
+    },
+    {
+      "sep": 44,
+      "ruleset_version": "sep44-v0.2.1",
+      "status": "mismatch",
+      "ok_count": 0,
+      "missing": [
+        "sep-41",
+        "transfer_memo"
+      ],
+      "mismatched": [],
+      "matched_variants": {},
       "extra": [
         "mint",
         "upgrade",
@@ -2738,6 +2990,38 @@ GET /v1/wasm/2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880
         "extra": 2
       },
       "matched_version": null
+    },
+    {
+      "sep": 61,
+      "ruleset_version": "sep61-v0.0.1",
+      "status": "mismatch",
+      "ok_count": 0,
+      "missing": [
+        "authorize_trustline",
+        "is_authorized",
+        "is_eligible"
+      ],
+      "mismatched": [],
+      "matched_variants": {},
+      "extra": [
+        "mint",
+        "name",
+        "symbol",
+        "approve",
+        "balance",
+        "upgrade",
+        "decimals",
+        "transfer",
+        "allowance",
+        "__constructor",
+        "transfer_from"
+      ],
+      "coverage": {
+        "required_ok": 0,
+        "optional_ok": 0,
+        "extra": 11
+      },
+      "matched_version": null
     }
   ],
   "contracts": [
@@ -2854,6 +3138,15 @@ GET /v1/rules
       ]
     },
     {
+      "sep": 44,
+      "ruleset_version": "sep44-v0.2.1",
+      "source": "stellar/stellar-protocol ecosystem/sep-0044.md, Version 0.2.1, Updated 2024-09-09, Status Draft; file last changed in commit d4d17e6c73 (2025-06-17), master at 347763fe47; diffed against live text on 2026-12-23. The transfer event (fourth topic undefined) is not matched: no type can be required of it",
+      "sha256": "1f3314a75cc368191de93a4f615579b39bfcf9738be55f58c06b8727748cdeb5",
+      "required_functions": 1,
+      "optional_functions": 0,
+      "history_versions": []
+    },
+    {
       "sep": 50,
       "ruleset_version": "sep50-v0.2.0",
       "source": "stellar/stellar-protocol ecosystem/sep-0050.md, Version 0.2.0, Updated 2026-12-11, commit 347763fe47; events quoted from its Events section, functions unchanged since Version 0.1.0; diffed against live text on 2026-12-20",
@@ -2870,6 +3163,15 @@ GET /v1/rules
       "required_functions": 27,
       "optional_functions": 0,
       "history_versions": []
+    },
+    {
+      "sep": 61,
+      "ruleset_version": "sep61-v0.0.1",
+      "source": "stellar/stellar-protocol ecosystem/sep-0061.md, Version 0.0.1 (Draft), Updated 2026-09-30, commit 7a59fafa2e; Trustline Authorizer interface from section 3 (authorize_trustline; the Read interface is_eligible and is_authorized; the SHOULD reads is_paused and sac); diffed against live text on 2026-12-23",
+      "sha256": "9df63954c09dd09753e72a007bfd4a95380656187b1d8b75ff54514114eeb27f",
+      "required_functions": 3,
+      "optional_functions": 2,
+      "history_versions": []
     }
   ]
 }
@@ -2878,6 +3180,71 @@ GET /v1/rules
 <!-- END fixture snapshots -->
 
 See the [million-claim benchmark](query-benchmark.md) and [dependency review](dependency-review.md) for measured query latency and security checks.
+
+## Upgrade stream session capture
+
+Captured on 9 October 2026 against the local validation server seeded with the
+200-contract testnet sample. The upgrade stream is a Server-Sent Events (SSE)
+endpoint; each event carries the ledger number as `id` and a `VersionChange` JSON
+object as `data`. Pass the last seen `id` back as `Last-Event-ID` to resume after
+a disconnection.
+
+```sh
+curl --fail --silent --show-error --no-buffer \
+  -H 'Accept: text/event-stream' \
+  'http://127.0.0.1:8080/v1/events/upgrades?since=5062909'
+```
+
+```text
+id: 5062910
+data: {"contract_id":"CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU","network":"testnet","from_wasm_hash":"1645f559c74fd1adc0fb0b27ed2005e1b272cdfc3a40b55d05e696417c0cae96","to_wasm_hash":"2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880","ledger":5062910}
+```
+
+The stream stays open and delivers further events as new upgrades are indexed. When
+there are no upgrades in the requested range the response is empty until more ledgers
+are synced. With `--follow` the connection is kept alive by SSE comments (`:`).
+
+**Resume after disconnect.** The client records the last `id` it received and sends
+it as `Last-Event-ID` on reconnect; `since` is an alternative query-string form:
+
+```sh
+# Reconnect from ledger 5062910 (the last id seen):
+curl --fail --silent --show-error --no-buffer \
+  -H 'Accept: text/event-stream' \
+  -H 'Last-Event-ID: 5062910' \
+  'http://127.0.0.1:8080/v1/events/upgrades'
+```
+
+**Retry with backoff.** For long-lived clients, wrap the curl call in a retry loop:
+
+```sh
+last_id=""
+while true; do
+  if [ -n "$last_id" ]; then
+    curl --fail --silent --show-error --no-buffer \
+      -H 'Accept: text/event-stream' \
+      -H "Last-Event-ID: $last_id" \
+      'http://127.0.0.1:8080/v1/events/upgrades' \
+      | while IFS= read -r line; do
+          echo "$line"
+          if [[ "$line" == id:* ]]; then last_id="${line#id: }"; fi
+        done
+  else
+    curl --fail --silent --show-error --no-buffer \
+      -H 'Accept: text/event-stream' \
+      'http://127.0.0.1:8080/v1/events/upgrades' \
+      | while IFS= read -r line; do
+          echo "$line"
+          if [[ "$line" == id:* ]]; then last_id="${line#id: }"; fi
+        done
+  fi
+  echo "reconnecting in 5s…" >&2
+  sleep 5
+done
+```
+
+For running the upgrade stream behind a reverse proxy, see
+[Self-hosting: upgrade stream behind a reverse proxy](self-hosting.md#upgrade-stream-behind-a-reverse-proxy).
 
 ## Python client example (issue #47)
 

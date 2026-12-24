@@ -1,0 +1,14 @@
+{
+  "sep": 61,
+  "ruleset_version": "sep61-v0.0.1",
+  "source": "stellar/stellar-protocol ecosystem/sep-0061.md, Version 0.0.1 (Draft), Updated 2026-09-30, commit 7a59fafa2e; Trustline Authorizer interface from section 3 (authorize_trustline; the Read interface is_eligible and is_authorized; the SHOULD reads is_paused and sac); diffed against live text on 2026-12-23",
+  "required": [
+    {"fn": "authorize_trustline", "inputs": [["Address"]], "output": ["Result<void,udt:Error>"]},
+    {"fn": "is_eligible",         "inputs": [["Address"]], "output": ["bool"]},
+    {"fn": "is_authorized",       "inputs": [["Address"]], "output": ["bool"]}
+  ],
+  "optional": [
+    {"fn": "is_paused", "inputs": [], "output": ["bool"]},
+    {"fn": "sac",       "inputs": [], "output": ["Address"]}
+  ]
+}

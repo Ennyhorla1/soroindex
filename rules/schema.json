@@ -44,6 +44,12 @@
       "type": "array",
       "items": { "$ref": "#/$defs/event" }
     },
+    "partial_threshold": {
+      "description": "Optional threshold override for partial matches.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
     "requires": {
       "description": "Other SEP numbers that this SEP requires to match. A composite result is \"match\" only when the SEP and every required SEP match. Cycles are rejected at rule-file load time.",
       "type": "array",

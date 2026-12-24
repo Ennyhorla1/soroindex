@@ -3,18 +3,25 @@
   <desc id="desc">When an owner and tag maps to a new Wasm hash, the index updates the reference, resolves the Wasm, and upgrades every contract using that exact owner and tag. Other references are untouched.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
-      <path d="M0,0 L10,5 L0,10 z" fill="#43536b"/>
+      <path class="head" d="M0,0 L10,5 L0,10 z"/>
     </marker>
     <style>
-      .box { fill: #f4f7fb; stroke: #43536b; stroke-width: 2; rx: 12; }
-      .contract { fill: #edf7f0; stroke: #34734a; stroke-width: 2; rx: 12; }
-      .other { fill: #f7f7f7; stroke: #8793a3; stroke-width: 2; rx: 12; }
-      .title { fill: #182433; font: 700 18px sans-serif; text-anchor: middle; }
-      .label { fill: #35445a; font: 14px sans-serif; text-anchor: middle; }
-      .arrow { fill: none; stroke: #43536b; stroke-width: 2.5; marker-end: url(#arrow); }
-      .note { fill: #56657a; font: italic 14px sans-serif; text-anchor: middle; }
+      :root { --bg: #ffffff; --box: #f4f7fb; --edge: #43536b; --title: #182433; --label: #35445a; --note: #56657a; --okfill: #edf7f0; --okedge: #34734a; --otherfill: #f7f7f7; --otheredge: #8793a3; }
+      @media (prefers-color-scheme: dark) {
+        :root { --bg: #141a22; --box: #1f2a3a; --edge: #9db0c8; --title: #f1f5fb; --label: #c5d1e2; --note: #a9b8cc; --okfill: #1b3326; --okedge: #6fbf8a; --otherfill: #2a303a; --otheredge: #8793a3; }
+      }
+      .head { fill: var(--edge); }
+      .box { fill: var(--box); stroke: var(--edge); stroke-width: 2; rx: 12; }
+      .contract { fill: var(--okfill); stroke: var(--okedge); stroke-width: 2; rx: 12; }
+      .other { fill: var(--otherfill); stroke: var(--otheredge); stroke-width: 2; rx: 12; }
+      .title { fill: var(--title); font: 700 18px sans-serif; text-anchor: middle; }
+      .label { fill: var(--label); font: 14px sans-serif; text-anchor: middle; }
+      .arrow { fill: none; stroke: var(--edge); stroke-width: 2.5; marker-end: url(#arrow); }
+      .note { fill: var(--note); font: italic 14px sans-serif; text-anchor: middle; }
+      .bg { fill: var(--bg); }
     </style>
   </defs>
+  <rect class="bg" width="100%" height="100%"/>
   <rect class="box" x="35" y="125" width="220" height="115"/>
   <text class="title" x="145" y="160">Owner storage entry</text>
   <text class="label" x="145" y="190">SCV_EXECUTABLE_TAG(tag)</text>

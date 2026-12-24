@@ -16,10 +16,16 @@
 name: merge-gate
 
 on:
-  workflow_run:
+  # zizmor flags workflow_run and issue_comment as dangerous-triggers: they
+  # run with write access on events a pull request author can cause. Here
+  # both run the default branch's copy of this workflow and of the gate, the
+  # job checks out the default branch without credentials and never builds
+  # or runs pull request code, and every event value reaches the script
+  # through env. The gate itself checks who wrote /approve and when.
+  workflow_run: # zizmor: ignore[dangerous-triggers] -- see the comment above
     workflows: [ci, security, docs, "check-sep action tests", bench, fixtures]
     types: [completed]
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers] -- see the comment above
     types: [created]
   # Approving reviews have no trigger that runs the default branch's copy,
   # so a sweep picks them up.

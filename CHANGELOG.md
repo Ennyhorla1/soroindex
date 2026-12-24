@@ -19,6 +19,27 @@
   to five times in a row, and writes nothing meanwhile. A real retention gap
   is still `ErrRetentionGap`, and other RPC errors are not retried. This was
   the nightly `follow-testnet` failure of 17 and 23 December 2026.
+- Add `sep47idx watch`: follows `GET /v1/events/upgrades` of a running server and
+  prints each upgrade with what its claims did (declared SEPs added or removed,
+  inferred status changes), reconnecting with `Last-Event-ID` so a dropped
+  connection resumes after the last ledger seen. `--contract`, `--sep`,
+  `--since`, `--max-events` and `--json`; Ctrl-C and SIGTERM exit 0. The client's
+  SSE parser now handles an event split across reads (#284).
+- Add the SEP-44 rule file (`rules/sep-0044.json`, sep44-v0.2.1): the
+  `transfer_memo(Address, Address, i128, u64)` function, requiring SEP-41. Its
+  `source` records the SEP text version, the commit it was diffed against and
+  the date. No golden Wasm fixture is committed for it: see `docs/rule-files.md` (#241, partly).
+- Add `sep47idx rules list | check FILE | try FILE WASM`: list the loaded rule files
+  with their SHA-256, validate a file the way the loader does with the line,
+  column and field path of the first defect, and run the matcher with a candidate
+  file against a local Wasm, offline (#244). `match.CheckRuleFile` returns the
+  position; `ParseRuleFile` errors are unchanged.
+- Add `scripts/loadtest`, a standard-library load generator that replays a request
+  mix against `sep47idx serve` and prints p50, p95 and p99 per route, and
+  `make loadtest`, which builds the 1M-claim fixture and runs it. The recorded
+  run is in `docs/query-benchmark.md` (#278).
+- Fix the build of `main`: a merge left `internal/api/server.go` without a closing
+  brace and `snapshot_test.go` with a duplicated line.
 - Add `sep47idx completion bash|zsh|fish`. The script is built from the
   command table and each command's own flag set, completes every command and
   flag plus the values of `--network`, `--tier` and `--kind`, and is tested by
@@ -92,6 +113,39 @@
   `-wal` file it fails with `wal_unavailable` (`store.ErrReadOnlyNoWAL`),
   which `--wait-for-db` retries. The systemd serve unit uses `ReadOnlyPaths=`
   (#272).
+- Add `GET /v1/networks`, which lists every network a server serves with its
+  passphrase, last synced ledger and parser version. It takes no parameters,
+  works without `network` on a multi-network server, and reads only the stores
+  (#332).
+- Add `--csv` and `--markdown` to `sep47idx gap`. Both carry the inferred
+  label and the ruleset version in every row (#333).
+- Show `live_until_ledger` and the current version's creating transaction and
+  source account in `sep47idx contract`, in human and `--json` output; unknown
+  values are `unknown` or `null` (#334).
+- Add a 95% Wilson interval for the testnet by-hash declaration rate
+  (`wilson95_by_hash`) beside the by-contract one in the summary JSON and
+  `ADOPTION.md` (#335).
+- Add `sync --until-ledger N`: stop after committing ledger N and exit 0. The
+  last batch is trimmed so nothing past N is written. It cannot be combined with
+  `--follow` or `--stop-ledger`, and N must not be below `last_ledger` (#337).
+- `sync`, `backup` and `phase0` now handle SIGTERM as well as SIGINT. A signalled
+  `sync` stops with its index consistent and exits 0 (#338).
+- Migration 0011 indexes `contract_versions (from_ledger, contract_id)`, which
+  the upgrade stream reads by range (#336).
+- Raise the `pkg/client` coverage threshold to 85% (#339).
+- Send `Cache-Control` on responses: `public, max-age` on index reads
+  (`serve --cache-max-age`, default 10s) and `no-store` on health, the upgrade
+  stream, metrics and errors. Cacheable responses name their network in
+  `X-Index-Network` (#345).
+- Add `sep47idx config check FILE`, which validates a config file as `serve` or
+  `sync` would and prints the effective settings with secrets redacted, without
+  opening a database or the network. Config file errors now give the line and
+  column (#346).
+- Verify the systemd units in the self-hosting guide in CI, and test that the
+  binary accepts their flags (#344).
+- Fix multi-network `serve` rejecting its own `--rpc-url
+  mainnet=<url>,testnet=<url>` form as an invalid URL at startup.
+- Rename the deprecation policy's documentation nav entry to its page title (#347).
 - Add `TestSyncSurvivesSIGKILL` (build tag `killresume`, `make kill-resume`),
   run nightly by the `integration` workflow. It builds `sep47idx` and
   `scripts/fakerpc`, kills `sync` with SIGKILL at 50 or more random moments
@@ -185,7 +239,7 @@
   per request, and add `serve --metrics` for a Prometheus-text `/metrics` (#105).
 - Give every CLI failure a stable code, an exit status and a JSON form
   (`{"error":{"code":...,"message":...}}` on stderr) matching the API. The
-  generated [error catalog](docs/errors.md) lists every code and sentinel, and a
+  generated error catalog (`docs/errors.md`) lists every code and sentinel, and a
   test fails when a new sentinel has no mapping (#121).
 - Add `sep47idx gap --outreach`, which groups the inferred undeclared gap by
   Wasm hash and prints the contracts, the exact `contractmeta!` line and a
@@ -241,6 +295,26 @@
 
 - Build with Go 1.27.4 for GO-2026-6859 (net/http `MaxBytesReader` header race in
   the HTTP/1 server), reported by the security workflow on 16 November 2026.
+
+- `sync`, `serve` and `phase0` accept `--rpc-url` several times, or a comma
+  separated `SEP47IDX_RPC_URL`, and fail over between providers in the order
+  given. A provider on the wrong network is dropped with a logged reason;
+  `phase0` uses the pool too, and `doctor` reports each provider's health as
+  `rpc[1]`, `rpc[2]` ... followed by an `rpc` summary (#252).
+- `live_until_ledger` now follows TTL extensions that arrive without an
+  instance change in the same ledger, in the same batch transaction, so
+  `expiring_before` no longer reports contracts that were already extended
+  (#249).
+- The analysis cross-checks the contract spec against the Wasm export
+  section. A spec function the module does not export is not counted by the
+  inferred tier; both difference lists are recorded on the analysis result.
+  `pkg/sepmeta.ReadExports` reads only the export section, under the same
+  limits as custom sections, with a fuzz target (#235).
+- SQLite cache size, mmap size, busy timeout and WAL autocheckpoint are
+  configurable on `sync` and `serve` by flag and `SEP47IDX_SQLITE_*`
+  variable, validated at startup. Read-only connections never receive the
+  checkpoint setting. Defaults and measurements are in
+  `docs/sync-benchmark.md` and `docs/query-benchmark.md` (#267).
 
 ## v0.1.0 — 9 November 2026
 

@@ -1,0 +1,12 @@
+{
+  "seps": [],
+  "tokens": [
+    {
+      "raw": "1000000",
+      "sep": 0,
+      "anomaly": "oversized",
+      "accepted": false
+    }
+  ],
+  "entry_count": 1
+}

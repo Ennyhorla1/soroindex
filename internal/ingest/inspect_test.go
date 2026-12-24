@@ -115,3 +115,36 @@ func TestInspectRecordsMalformedInput(t *testing.T) {
 		}
 	}
 }
+
+// TestInspectAtMatchesInspect verifies that InspectAt produces byte-identical
+// Evidence to Inspect for every golden fixture — proving the io.ReaderAt path
+// and the []byte path share all decoding and matching logic (issue #234).
+func TestInspectAtMatchesInspect(t *testing.T) {
+	fixtures := []string{"token_full_sep.wasm", "token_full_legacy.wasm", "token_partial.wasm", "not_token.wasm", "multi_sep.wasm", "no_meta.wasm", "truncated.wasm"}
+	ctx := context.Background()
+	ix, _ := newIndexer(t, nil)
+	for _, name := range fixtures {
+		t.Run(name, func(t *testing.T) {
+			code, _ := wasmFixture(t, name)
+
+			byteIdx := &Indexer{Rules: ix.Rules, Matcher: ix.Matcher, Limits: ix.Limits, Claims: ix.Claims, Now: ix.Now}
+			want, err := byteIdx.Inspect(ctx, code)
+			if err != nil {
+				t.Fatalf("Inspect: %v", err)
+			}
+
+			atIdx := &Indexer{Rules: ix.Rules, Matcher: ix.Matcher, Limits: ix.Limits, Claims: ix.Claims, Now: ix.Now}
+			r := bytes.NewReader(code)
+			got, err := atIdx.InspectAt(ctx, r, int64(len(code)))
+			if err != nil {
+				t.Fatalf("InspectAt: %v", err)
+			}
+
+			wantJSON, _ := json.Marshal(want)
+			gotJSON, _ := json.Marshal(got)
+			if !bytes.Equal(wantJSON, gotJSON) {
+				t.Fatalf("InspectAt diverged from Inspect\n got: %s\nwant: %s", gotJSON, wantJSON)
+			}
+		})
+	}
+}

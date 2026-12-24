@@ -266,7 +266,7 @@ func openFixture(tb testing.TB, f catalogFixture, keep string) (*Store, fixtureI
 			tb.Fatal(err)
 		}
 	}
-	ro, err := Open(ctx, path, Options{Passphrase: testnet, ReadOnly: true})
+	ro, err := Open(ctx, path, Options{Passphrase: testnet, ReadOnly: true, Pragmas: benchPragmas(tb)})
 	if err != nil {
 		tb.Fatal(err)
 	}

@@ -92,6 +92,29 @@
       "matched_version": null
     },
     {
+      "sep": 44,
+      "ruleset_version": "sep44-v0.2.1",
+      "status": "mismatch",
+      "ok_count": 0,
+      "missing": [
+        "sep-41",
+        "transfer_memo"
+      ],
+      "mismatched": [],
+      "matched_variants": {},
+      "extra": [
+        "add",
+        "hello",
+        "version"
+      ],
+      "coverage": {
+        "required_ok": 0,
+        "optional_ok": 0,
+        "extra": 3
+      },
+      "matched_version": null
+    },
+    {
       "sep": 50,
       "ruleset_version": "sep50-v0.2.0",
       "status": "mismatch",
@@ -156,6 +179,30 @@
         "transfer",
         "transfer_from",
         "withdraw"
+      ],
+      "mismatched": [],
+      "matched_variants": {},
+      "extra": [
+        "add",
+        "hello",
+        "version"
+      ],
+      "coverage": {
+        "required_ok": 0,
+        "optional_ok": 0,
+        "extra": 3
+      },
+      "matched_version": null
+    },
+    {
+      "sep": 61,
+      "ruleset_version": "sep61-v0.0.1",
+      "status": "mismatch",
+      "ok_count": 0,
+      "missing": [
+        "authorize_trustline",
+        "is_authorized",
+        "is_eligible"
       ],
       "mismatched": [],
       "matched_variants": {},

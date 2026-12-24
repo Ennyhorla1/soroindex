@@ -240,6 +240,27 @@ paths:
         "500":
           $ref: "#/components/responses/Internal"
 
+  /v1/networks:
+    get:
+      operationId: listNetworks
+      summary: Networks this server serves
+      description: |
+        Lists every served network with its passphrase, last synced ledger and
+        parser version, sorted by network name. Takes no query parameters and
+        does not need `network`, so a client of a multi-network server can
+        call it first. Reads only the stores, never the RPC.
+      responses:
+        "200":
+          description: Served networks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Networks"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/Internal"
+
   /v1/seps:
     get:
       operationId: listSeps
@@ -401,7 +422,10 @@ paths:
         before the stream starts, like every other query parameter, and apply to a
         resumed stream exactly as to a new one. Events of one ledger are never split
         across reads, so resuming after the last `id` received loses nothing.
-        Connection limits and idle timeouts follow the server's settings.
+        Connection limits and idle timeouts follow the server's settings. The server caps
+        the open streams in total (`--max-streams`, default 1000) and per peer IP
+        (`--max-streams-per-ip`, default 20); a request over a cap gets 429 `rate_limited`
+        with `Retry-After: 5`. On shutdown every open stream ends.
       parameters:
         - $ref: "#/components/parameters/since"
         - $ref: "#/components/parameters/upgradeContract"
@@ -1378,6 +1402,28 @@ components:
           enum: [wasm, wasm_ref, sac]
         exec_ref:
           $ref: "#/components/schemas/ExecRef"
+
+    Networks:
+      type: object
+      required: [networks]
+      properties:
+        networks:
+          type: array
+          items:
+            type: object
+            required: [network, passphrase, last_ledger, parser_version]
+            properties:
+              network:
+                type: string
+                enum: [mainnet, testnet]
+              passphrase:
+                type: string
+              last_ledger:
+                type: integer
+                format: int64
+                description: Last ledger the index has synced; 0 before the first batch.
+              parser_version:
+                type: string
 
     Error:
       type: object

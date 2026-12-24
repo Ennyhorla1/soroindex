@@ -335,6 +335,7 @@ func snapshotCases(f snapshotFixture) []snapshotCase {
 	}
 	return []snapshotCase{
 		c("health", "Health", "/v1/health", 200, false),
+		c("networks", "Served networks", "/v1/networks", 200, false),
 		c("contracts_declared", "Declared contracts", "/v1/contracts", 200, false),
 		c("contracts_declared_sep41", "Contracts declaring SEP-41", "/v1/contracts?implements=41", 200, true),
 		c("contracts_inferred_sep41", "Contracts whose interface matches SEP-41", "/v1/contracts?implements=41&tier=inferred", 200, true),
@@ -419,7 +420,7 @@ func TestSnapshotEveryEndpoint(t *testing.T) {
 		covered[routeOf(tc.path)] = true
 	}
 	// Every registered route has at least one snapshot.
-	for _, route := range []string{"/v1/health", "/v1/contracts", "/v1/contracts/{id}", "/v1/contracts/{id}/history", "/v1/wasm/{hash}", "/v1/seps", "/v1/stats", "/v1/stats/toolchains", "/v1/stats/history", "/v1/rules"} {
+	for _, route := range []string{"/v1/health", "/v1/networks", "/v1/contracts", "/v1/contracts/{id}", "/v1/contracts/{id}/history", "/v1/wasm/{hash}", "/v1/seps", "/v1/stats", "/v1/stats/toolchains", "/v1/stats/history", "/v1/rules"} {
 		if !covered[route] {
 			t.Errorf("no snapshot for %s", route)
 		}

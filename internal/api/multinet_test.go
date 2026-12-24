@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Soroban-CII/soroindex/internal/store"
+	"github.com/Soroban-CII/soroindex/pkg/sepmeta"
 	"github.com/stellar/go-stellar-sdk/strkey"
 )
 
@@ -101,5 +102,61 @@ func TestNewRejectsInvalidBackends(t *testing.T) {
 		"testnet": {Store: nil, Network: "testnet"},
 	}}); err == nil {
 		t.Fatal("missing store accepted")
+	}
+}
+
+func TestNetworksListsEveryBackend(t *testing.T) {
+	testnet := apiStore(t, func(w *store.Store) {
+		if err := w.SetState(context.Background(), store.KeyLastLedger, "100"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	mainnet := apiStore(t, nil)
+	s, err := New(Options{Networks: map[string]Backend{
+		"testnet": {Store: testnet, Network: "testnet", RPC: tip{sequence: 103}},
+		"mainnet": {Store: mainnet, Network: "mainnet", RPC: tip{sequence: 205}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := serve(t, s, "/v1/networks")
+	if w.Code != 200 {
+		t.Fatalf("networks = %d %s", w.Code, w.Body.String())
+	}
+	var got networksResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []networkInfo{
+		{Network: "mainnet", Passphrase: "Public Global Stellar Network ; September 2015", LastLedger: 0, ParserVersion: sepmeta.ParserVersion},
+		{Network: "testnet", Passphrase: "Test SDF Network ; September 2015", LastLedger: 100, ParserVersion: sepmeta.ParserVersion},
+	}
+	if len(got.Networks) != len(want) {
+		t.Fatalf("networks = %+v", got.Networks)
+	}
+	for i := range want {
+		if got.Networks[i] != want[i] {
+			t.Fatalf("network %d = %+v, want %+v", i, got.Networks[i], want[i])
+		}
+	}
+	for _, path := range []string{"/v1/networks?network=testnet", "/v1/networks?x=1"} {
+		if w := serve(t, s, path); w.Code != http.StatusBadRequest {
+			t.Fatalf("%s = %d %s", path, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestNetworksSingleNetworkServer(t *testing.T) {
+	s, err := New(Options{Store: apiStore(t, nil), Network: "testnet", RPC: tip{sequence: 10}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := serve(t, s, "/v1/networks")
+	var got networksResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 200 || len(got.Networks) != 1 || got.Networks[0].Network != "testnet" {
+		t.Fatalf("networks = %d %s %v", w.Code, w.Body.String(), err)
+	}
+	if w.Header().Get("ETag") != "" {
+		t.Fatal("networks must not be tagged")
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Soroban-CII/soroindex/internal/clierr"
 	"github.com/Soroban-CII/soroindex/internal/config"
@@ -102,6 +103,25 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 		report.add(doctorCheck{Name: "database", Status: doctorPass,
 			Detail: fmt.Sprintf("%s opens read-only and records the %s network passphrase", cfg.DB, cfg.Network.Name)})
 
+		// Check for stall
+		if tCommit, err := s.LastCommitTime(ctx); err == nil && tCommit > 0 {
+			secs := time.Since(time.Unix(tCommit, 0)).Seconds()
+			client, err := rpc.New(rpc.Config{URL: cfg.RPCURL, Timeout: cfg.RPCTimeout, Concurrency: cfg.Concurrency})
+			if err == nil {
+				if liveTip, err := client.GetLatestLedger(ctx); err == nil {
+					if lastL, err := s.State(ctx, store.KeyLastLedger); err == nil {
+						if lastLedgerNum, err := parseLedger(lastL); err == nil {
+							if liveTip.Sequence > lastLedgerNum && secs > 120 {
+								report.add(doctorCheck{Name: "stall", Status: doctorFail, Detail: fmt.Sprintf("follower stalled: no batch committed for %.0f seconds while RPC tip is ahead", secs), Count: int(secs), Fix: "check follow process and RPC connection"})
+							} else {
+								report.add(doctorCheck{Name: "stall", Status: doctorPass, Detail: fmt.Sprintf("last commit was %.0f seconds ago", secs), Count: int(secs)})
+							}
+						}
+					}
+				}
+			}
+		}
+
 		var check string
 		if err := s.DB.QueryRowContext(ctx, `PRAGMA quick_check(1)`).Scan(&check); err != nil || check != "ok" {
 			detail := check
@@ -145,22 +165,12 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 	if err := cfg.RequireRPC(); err != nil {
 		report.add(doctorCheck{Name: "rpc", Status: doctorFail, Detail: err.Error(),
 			Fix: "pass --rpc-url or set " + config.EnvPrefix + "RPC_URL"})
-	} else if client, err := rpc.New(rpc.Config{URL: cfg.RPCURL, Timeout: cfg.RPCTimeout, Concurrency: cfg.Concurrency}); err != nil {
-		report.add(doctorCheck{Name: "rpc", Status: doctorFail, Detail: err.Error(), Fix: "check --rpc-url"})
-	} else if network, err := client.GetNetwork(ctx); err != nil {
-		report.add(doctorCheck{Name: "rpc", Status: doctorFail, Detail: cfg.RPCURL + ": " + err.Error(),
-			Fix: "check the URL, DNS and firewall; the RPC must be reachable from here"})
-	} else if network.Passphrase != cfg.Network.Passphrase {
-		report.add(doctorCheck{Name: "rpc", Status: doctorFail,
-			Detail: fmt.Sprintf("%s serves %q, not %s", cfg.RPCURL, network.Passphrase, cfg.Network.Name),
-			Fix:    "point --rpc-url at an RPC for " + cfg.Network.Name})
-	} else if tip, err := client.GetLatestLedger(ctx); err != nil {
-		report.add(doctorCheck{Name: "rpc", Status: doctorFail, Detail: err.Error(),
-			Fix: "retry; if it persists, the RPC is unhealthy, use another endpoint"})
+	} else if urls := cfg.RPCURLs(); len(urls) > 1 {
+		latest = doctorProviders(ctx, cfg, urls, &report)
 	} else {
-		latest = &tip.Sequence
-		report.add(doctorCheck{Name: "rpc", Status: doctorPass,
-			Detail: fmt.Sprintf("%s serves %s at ledger %d", cfg.RPCURL, cfg.Network.Name, tip.Sequence)})
+		var c doctorCheck
+		c, latest = doctorProvider(ctx, cfg, cfg.RPCURL, "rpc")
+		report.add(c)
 	}
 
 	switch {
@@ -259,4 +269,58 @@ func parseLedger(v string) (uint32, error) {
 		return 0, err
 	}
 	return uint32(n), nil
+}
+
+// doctorProvider checks one RPC provider: reachable, serving the configured
+// network, and able to report its latest ledger. It returns the tip when it
+// could read one.
+func doctorProvider(ctx context.Context, cfg config.Common, url, name string) (doctorCheck, *uint32) {
+	client, err := rpc.New(rpc.Config{URL: url, Timeout: cfg.RPCTimeout, Concurrency: cfg.Concurrency})
+	if err != nil {
+		return doctorCheck{Name: name, Status: doctorFail, Detail: err.Error(), Fix: "check --rpc-url"}, nil
+	}
+	network, err := client.GetNetwork(ctx)
+	if err != nil {
+		return doctorCheck{Name: name, Status: doctorFail, Detail: config.RedactURL(url) + ": " + err.Error(),
+			Fix: "check the URL, DNS and firewall; the RPC must be reachable from here"}, nil
+	}
+	if network.Passphrase != cfg.Network.Passphrase {
+		return doctorCheck{Name: name, Status: doctorFail,
+			Detail: fmt.Sprintf("%s serves %q, not %s", config.RedactURL(url), network.Passphrase, cfg.Network.Name),
+			Fix:    "point --rpc-url at an RPC for " + cfg.Network.Name + "; sync and serve drop this provider"}, nil
+	}
+	tip, err := client.GetLatestLedger(ctx)
+	if err != nil {
+		return doctorCheck{Name: name, Status: doctorFail, Detail: err.Error(),
+			Fix: "retry; if it persists, the RPC is unhealthy, use another endpoint"}, nil
+	}
+	return doctorCheck{Name: name, Status: doctorPass,
+		Detail: fmt.Sprintf("%s serves %s at ledger %d", config.RedactURL(url), cfg.Network.Name, tip.Sequence)}, &tip.Sequence
+}
+
+// doctorProviders checks every configured provider and adds one check per
+// provider, named rpc[1], rpc[2] ... in failover order, then an "rpc" summary
+// that passes when at least one provider works (the pool will use the first
+// healthy one). The lag check uses the tip of the first healthy provider,
+// which is the one sync reads from.
+func doctorProviders(ctx context.Context, cfg config.Common, urls []string, report *doctorReport) *uint32 {
+	var tip *uint32
+	healthy := 0
+	for i, u := range urls {
+		c, t := doctorProvider(ctx, cfg, u, fmt.Sprintf("rpc[%d]", i+1))
+		report.add(c)
+		if c.Status == doctorPass {
+			healthy++
+			if tip == nil {
+				tip = t
+			}
+		}
+	}
+	if healthy == 0 {
+		report.add(doctorCheck{Name: "rpc", Status: doctorFail, Detail: fmt.Sprintf("0 of %d providers are usable", len(urls)),
+			Fix: "fix at least one provider above; sync and serve fail while none works"})
+	} else {
+		report.add(doctorCheck{Name: "rpc", Status: doctorPass, Detail: fmt.Sprintf("%d of %d providers are usable; the first healthy one is used, the rest are failover", healthy, len(urls))})
+	}
+	return tip
 }
