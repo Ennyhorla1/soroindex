@@ -163,7 +163,7 @@ const (
 	idxVerifPK     = "sqlite_autoindex_verifications_1"
 	idxVersionsPK  = "sqlite_autoindex_contract_versions_1"
 	idxWasmPK      = "sqlite_autoindex_wasm_1"
-	// idxVersionsFromLedger is migration 0010's index for ranges over
+	// idxVersionsFromLedger is migration 0011's index for ranges over
 	// contract_versions.from_ledger (the upgrade stream).
 	idxVersionsFromLedger = "idx_versions_from_ledger"
 	idxAnomaliesPK        = "sqlite_autoindex_parse_anomalies_1"

@@ -109,7 +109,7 @@
   `--follow` or `--stop-ledger`, and N must not be below `last_ledger` (#337).
 - `sync`, `backup` and `phase0` now handle SIGTERM as well as SIGINT. A signalled
   `sync` stops with its index consistent and exits 0 (#338).
-- Migration 0010 indexes `contract_versions (from_ledger, contract_id)`, which
+- Migration 0011 indexes `contract_versions (from_ledger, contract_id)`, which
   the upgrade stream reads by range (#336).
 - Raise the `pkg/client` coverage threshold to 85% (#339).
 - Add `TestSyncSurvivesSIGKILL` (build tag `killresume`, `make kill-resume`),
