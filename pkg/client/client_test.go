@@ -565,7 +565,7 @@ func TestAPIErrorAs(t *testing.T) {
 // honours the Retry-After header.
 func TestRetryOnRateLimit(t *testing.T) {
 	attempts := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		attempts++
 		if attempts < 3 {
 			w.Header().Set("Retry-After", "0") // zero delay so the test is fast
@@ -595,7 +595,7 @@ func TestRetryOnRateLimit(t *testing.T) {
 // retry attempts are used.
 func TestRetryExhausted(t *testing.T) {
 	attempts := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		attempts++
 		w.Header().Set("Retry-After", "0")
 		w.WriteHeader(http.StatusTooManyRequests)
@@ -624,7 +624,7 @@ func TestRetryExhausted(t *testing.T) {
 // TestRetryOn5xx verifies that the client retries on a 503 response.
 func TestRetryOn5xx(t *testing.T) {
 	attempts := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		attempts++
 		if attempts == 1 {
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -653,7 +653,7 @@ func TestRetryOn5xx(t *testing.T) {
 // TestRetryContextCancellation verifies that in-flight retry waits respect
 // context cancellation.
 func TestRetryContextCancellation(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		// Always return 429 with a long Retry-After so the client must wait.
 		w.Header().Set("Retry-After", "60")
 		w.WriteHeader(http.StatusTooManyRequests)

@@ -26,15 +26,15 @@ func fakeIndex(t *testing.T, failPath string) (*httptest.Server, *[3]atomic.Int6
 			http.Error(w, "boom", http.StatusInternalServerError)
 		case r.URL.Path == "/v1/contracts":
 			hits[0].Add(1)
-			fmt.Fprint(w, `{"contracts":[{"contract_id":"CA","wasm_hash":"aa"},{"contract_id":"CB","wasm_hash":"bb"}],"next_cursor":null}`)
+			_, _ = fmt.Fprint(w, `{"contracts":[{"contract_id":"CA","wasm_hash":"aa"},{"contract_id":"CB","wasm_hash":"bb"}],"next_cursor":null}`)
 		case strings.HasPrefix(r.URL.Path, "/v1/contracts/"):
 			hits[1].Add(1)
-			fmt.Fprint(w, `{}`)
+			_, _ = fmt.Fprint(w, `{}`)
 		case strings.HasPrefix(r.URL.Path, "/v1/wasm/"):
 			hits[2].Add(1)
-			fmt.Fprint(w, `{}`)
+			_, _ = fmt.Fprint(w, `{}`)
 		default:
-			fmt.Fprint(w, `{}`)
+			_, _ = fmt.Fprint(w, `{}`)
 		}
 	}))
 	t.Cleanup(srv.Close)
@@ -121,7 +121,7 @@ func TestRunRefusesBadInput(t *testing.T) {
 			t.Errorf("%v: exit %d, want 2", args, code)
 		}
 	}
-	empty := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"contracts":[]}`) }))
+	empty := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, `{"contracts":[]}`) }))
 	defer empty.Close()
 	if code := run([]string{"-url", empty.URL, "-duration", "100ms"}, &out, &errb); code != 2 {
 		t.Errorf("empty index: exit %d, want 2", code)

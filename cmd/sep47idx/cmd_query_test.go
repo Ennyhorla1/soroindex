@@ -420,7 +420,7 @@ func TestJSONLExportStopsOnQueryFailure(t *testing.T) {
 	queryError := errors.New("query failed")
 	var out bytes.Buffer
 	calls := 0
-	query := func(_ context.Context, f store.Filter) (store.Page, error) {
+	query := func(_ context.Context, _ store.Filter) (store.Page, error) {
 		calls++
 		return store.Page{}, queryError
 	}

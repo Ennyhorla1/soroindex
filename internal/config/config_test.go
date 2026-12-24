@@ -278,9 +278,9 @@ func TestValidateRPCURL(t *testing.T) {
 }
 
 func TestRedactURL(t *testing.T) {
-	url := "http://user:pass@host.com/path?key=secret"
+	url := "http://user:pass@host.com/path?key=secret" // #nosec G101 -- fake credentials the redaction must hide
 	got := RedactURL(url)
-	want := "http://redacted:redacted@host.com/path?redacted"
+	want := "http://redacted:redacted@host.com/path?redacted" // #nosec G101 -- the redacted form, no credential
 	if got != want {
 		t.Errorf("RedactURL() = %q, want %q", got, want)
 	}

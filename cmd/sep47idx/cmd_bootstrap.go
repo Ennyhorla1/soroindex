@@ -141,14 +141,14 @@ func classifySnapshot(path string) (string, bool) {
 }
 
 // validateAndCopyExport validates an export directory and copies the db file.
-func validateAndCopyExport(ctx context.Context, common config.Common, exportDir, targetDB string) error {
+func validateAndCopyExport(_ context.Context, common config.Common, exportDir, targetDB string) error {
 	// Read manifest
 	manifestPath := filepath.Join(exportDir, "manifest.json")
-	mf, err := os.Open(manifestPath)
+	mf, err := os.Open(manifestPath) // #nosec G304 -- the operator names the export directory to bootstrap from; it is only read
 	if err != nil {
 		return fmt.Errorf("open manifest: %w", err)
 	}
-	defer mf.Close()
+	defer func() { _ = mf.Close() }() // read-only handle
 
 	var manifest struct {
 		Format          string         `json:"format"`
@@ -181,7 +181,7 @@ func validateAndCopyExport(ctx context.Context, common config.Common, exportDir,
 	// Verify SHA-256 of each CSV file against manifest
 	for _, f := range manifest.Files {
 		csvPath := filepath.Join(exportDir, f.Name)
-		data, err := os.ReadFile(csvPath)
+		data, err := os.ReadFile(csvPath) // #nosec G304 -- a file the manifest names inside the operator's export directory; only read and hashed
 		if err != nil {
 			return fmt.Errorf("read %s: %w", f.Name, err)
 		}
@@ -229,7 +229,7 @@ func validateAndCopyDB(ctx context.Context, common config.Common, srcFile, targe
 	if err != nil {
 		return fmt.Errorf("open source db: %w", err)
 	}
-	defer snap.Close()
+	defer func() { _ = snap.Close() }() // read-only store
 
 	// Schema version must match
 	srcVerStr, err := snap.State(ctx, store.KeySchemaVersion)
@@ -267,13 +267,13 @@ func validateAndCopyDB(ctx context.Context, common config.Common, srcFile, targe
 
 // copyFile copies a source file to a destination.
 func copyFile(src, dst string) error {
-	in, err := os.Open(src)
+	in, err := os.Open(src) // #nosec G304 -- the operator's snapshot file; it is only read
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }() // read-only handle; the written file's Close is checked below
 
-	out, err := os.Create(dst)
+	out, err := os.Create(dst) // #nosec G304 -- the target database path the operator configured
 	if err != nil {
 		return err
 	}

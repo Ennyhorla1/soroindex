@@ -32,7 +32,7 @@ func renameWasmExport(t *testing.T, wasm []byte, from, to string) []byte {
 		i += n
 		if id == 7 {
 			sec := out[i : i+size]
-			j := bytes.Index(sec, append([]byte{byte(len(from))}, from...))
+			j := bytes.Index(sec, append([]byte{byte(len(from))}, from...)) // #nosec G115 -- export names in these fixtures are a few bytes, one LEB128 byte
 			if j < 0 {
 				t.Fatalf("export %q not found", from)
 			}

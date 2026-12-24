@@ -42,7 +42,7 @@ func renameExport(t testing.TB, wasm []byte, from, to string) []byte {
 	out := append([]byte(nil), wasm...)
 	off, n := exportSection(t, out)
 	sec := out[off : off+n]
-	i := bytes.Index(sec, append([]byte{byte(len(from))}, from...))
+	i := bytes.Index(sec, append([]byte{byte(len(from))}, from...)) // #nosec G115 -- export names in these fixtures are a few bytes, one LEB128 byte
 	if i < 0 {
 		t.Fatalf("export %q not found", from)
 	}

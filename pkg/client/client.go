@@ -276,7 +276,7 @@ func retryDelay(cfg RetryConfig, attempt int, err error) time.Duration {
 	if d > cfg.MaxDelay {
 		d = cfg.MaxDelay
 	}
-	jitter := time.Duration(float64(d) * 0.1 * (2*rand.Float64() - 1))
+	jitter := time.Duration(float64(d) * 0.1 * (2*rand.Float64() - 1)) // #nosec G404 -- backoff jitter, not a secret
 	return d + jitter
 }
 

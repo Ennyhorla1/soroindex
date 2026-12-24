@@ -217,7 +217,7 @@ func (f *fakeUpgradeServer) handler(t *testing.T) http.Handler {
 	hash := func(c byte) string { return strings.Repeat(string(c), 64) }
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/wasm/{hash}", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, `{"wasm_hash":%q,"claims":[],"interface_matches":[],"anomalies":[],"contracts":[]}`, r.PathValue("hash"))
+		_, _ = fmt.Fprintf(w, `{"wasm_hash":%q,"claims":[],"interface_matches":[],"anomalies":[],"contracts":[]}`, r.PathValue("hash")) // #nosec G705 -- a test server echoing a JSON-quoted path value
 	})
 	mux.HandleFunc("GET /v1/events/upgrades", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
@@ -226,7 +226,7 @@ func (f *fakeUpgradeServer) handler(t *testing.T) http.Handler {
 		f.mu.Unlock()
 		w.Header().Set("Content-Type", "text/event-stream")
 		event := func(ledger int, from, to byte) {
-			fmt.Fprintf(w, "id: %d\ndata: {\"contract_id\":%q,\"previous_wasm_hash\":%q,\"new_wasm_hash\":%q,\"ledger\":%d,\"kind\":\"wasm\"}\n\n",
+			_, _ = fmt.Fprintf(w, "id: %d\ndata: {\"contract_id\":%q,\"previous_wasm_hash\":%q,\"new_wasm_hash\":%q,\"ledger\":%d,\"kind\":\"wasm\"}\n\n",
 				ledger, "CA", hash(from), hash(to), ledger)
 			w.(http.Flusher).Flush()
 		}
@@ -283,10 +283,10 @@ func TestWatchResumesWithLastEventID(t *testing.T) {
 func TestWatchGivesUpAndRefusals(t *testing.T) {
 	t.Run("a server error answer is not retried", func(t *testing.T) {
 		requests := 0
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			requests++
 			w.WriteHeader(http.StatusBadRequest)
-			fmt.Fprint(w, `{"error":{"code":"bad_request","message":"invalid sep list"}}`)
+			_, _ = fmt.Fprint(w, `{"error":{"code":"bad_request","message":"invalid sep list"}}`)
 		}))
 		defer srv.Close()
 		var stdout, stderr bytes.Buffer

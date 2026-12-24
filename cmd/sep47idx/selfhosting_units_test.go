@@ -14,7 +14,7 @@ import (
 type unit struct{ name, body string }
 
 var (
-	unitHeading = regexp.MustCompile("^#{2,4} (\\S+\\.(?:service|socket|timer))\\s*$")
+	unitHeading = regexp.MustCompile(`^#{2,4} (\S+\.(?:service|socket|timer))\s*$`)
 	unitFence   = regexp.MustCompile("^```(\\w*)\\s*$")
 )
 
@@ -22,7 +22,7 @@ var (
 // heading, so the docs are the single source for the units CI verifies.
 func documentedUnits(t *testing.T, path string) []unit {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- a docs page in this repository, named by the test
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -50,7 +50,7 @@ func TestRulesList(t *testing.T) {
 func writeRule(t *testing.T, name, body string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil { // #nosec G703 -- p is inside t.TempDir()
 		t.Fatal(err)
 	}
 	return p

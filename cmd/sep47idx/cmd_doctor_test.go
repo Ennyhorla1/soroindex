@@ -369,30 +369,30 @@ func TestDoctorStallCheck(t *testing.T) {
 	}
 	tx1, err := s1.Begin(ctx)
 	if err != nil {
-		s1.Close()
+		_ = s1.Close() // the test is failing already; this only releases the file
 		t.Fatal(err)
 	}
 	if err := tx1.SetState(ctx, store.KeyLastLedger, "100"); err != nil {
-		tx1.Rollback()
-		s1.Close()
+		_ = tx1.Rollback() // the test is failing already
+		_ = s1.Close()     // the test is failing already; this only releases the file
 		t.Fatal(err)
 	}
 	if err := tx1.SetCheckpoint(ctx, store.Checkpoint{Ledger: 100, Hash: strings.Repeat("0", 64)}); err != nil {
-		tx1.Rollback()
-		s1.Close()
+		_ = tx1.Rollback() // the test is failing already
+		_ = s1.Close()     // the test is failing already; this only releases the file
 		t.Fatal(err)
 	}
 	oldTime := time.Now().Add(-3 * time.Minute).Unix()
 	if err := tx1.SetLastCommitTime(ctx, oldTime); err != nil {
-		tx1.Rollback()
-		s1.Close()
+		_ = tx1.Rollback() // the test is failing already
+		_ = s1.Close()     // the test is failing already; this only releases the file
 		t.Fatal(err)
 	}
 	if err := tx1.Commit(); err != nil {
-		s1.Close()
+		_ = s1.Close() // the test is failing already; this only releases the file
 		t.Fatal(err)
 	}
-	s1.Close()
+	_ = s1.Close() // the test is failing already; this only releases the file
 
 	srv1 := doctorRPC(t, config.Testnet.Passphrase, 105)
 	t.Setenv("SEP47IDX_DB", dbPath1)
@@ -416,30 +416,30 @@ func TestDoctorStallCheck(t *testing.T) {
 	}
 	tx2, err := s2.Begin(ctx)
 	if err != nil {
-		s2.Close()
+		_ = s2.Close() // the test is failing already; this only releases the file
 		t.Fatal(err)
 	}
 	if err := tx2.SetState(ctx, store.KeyLastLedger, "100"); err != nil {
-		tx2.Rollback()
-		s2.Close()
+		_ = tx2.Rollback() // the test is failing already
+		_ = s2.Close()     // the test is failing already; this only releases the file
 		t.Fatal(err)
 	}
 	if err := tx2.SetCheckpoint(ctx, store.Checkpoint{Ledger: 100, Hash: strings.Repeat("0", 64)}); err != nil {
-		tx2.Rollback()
-		s2.Close()
+		_ = tx2.Rollback() // the test is failing already
+		_ = s2.Close()     // the test is failing already; this only releases the file
 		t.Fatal(err)
 	}
 	recentTime := time.Now().Unix()
 	if err := tx2.SetLastCommitTime(ctx, recentTime); err != nil {
-		tx2.Rollback()
-		s2.Close()
+		_ = tx2.Rollback() // the test is failing already
+		_ = s2.Close()     // the test is failing already; this only releases the file
 		t.Fatal(err)
 	}
 	if err := tx2.Commit(); err != nil {
-		s2.Close()
+		_ = s2.Close() // the test is failing already; this only releases the file
 		t.Fatal(err)
 	}
-	s2.Close()
+	_ = s2.Close() // the test is failing already; this only releases the file
 
 	srv2 := doctorRPC(t, config.Testnet.Passphrase, 105)
 	t.Setenv("SEP47IDX_DB", dbPath2)
