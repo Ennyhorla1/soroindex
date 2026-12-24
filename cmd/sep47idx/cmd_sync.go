@@ -190,7 +190,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	budget := ingest.XDRBudget{MaxBase64Len: limits.MaxXDRBase64Bytes, MaxDepth: parserLimits.MaxXDRDepth, MaxWasmBytes: parserLimits.MaxWasmBytes}
 	reg := claims.Default(parserLimits)
 	reg.AllowInvocation = *allowInvocation
-	ix := &ingest.Indexer{Store: st, Rules: ruleFiles, Matcher: match.Matcher{PartialThreshold: *threshold},
+	ix := &ingest.Indexer{Store: st, Rules: ruleFiles, Matcher: match.Matcher{PartialThreshold: *threshold}.WithRules(ruleFiles),
 		Limits: parserLimits, XDR: budget, Claims: reg, Log: log, Now: time.Now, Concurrency: cfg.Concurrency, Versions: versions.Highest}
 	if client != nil {
 		ix.RPC = client

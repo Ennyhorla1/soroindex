@@ -11,8 +11,8 @@ LDFLAGS   := -s -w -X main.version=$(VERSION)
 
 export CGO_ENABLED := 0
 
-.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs docs-serve man cli-docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update vuln clean
-.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update kill-resume clean
+.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs docs-serve man cli-docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m loadtest bench-budget bench-budget-update vuln clean
+.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m loadtest bench-budget bench-budget-update kill-resume clean
 
 all: lint test build
 
@@ -63,6 +63,12 @@ bench:
 
 bench-10m:
 	SEP47IDX_BENCH_HASHES=1000000 SEP47IDX_BENCH_CONTRACTS=1000000 $(GO) test ./internal/store $(BENCH)
+
+## loadtest: replay a request mix against `sep47idx serve` on the 1M-claim
+## fixture and print p50/p95/p99 per route (docs/query-benchmark.md); set
+## LOADTEST_ARGS="-duration 60s -concurrency 16" and LOADTEST_HARDWARE to record a run
+loadtest:
+	bash scripts/loadtest/run.sh
 
 ## bench-budget: run the pkg/sepmeta allocation benchmarks over every golden
 ## fixture and fail if any allocs/op or B/op exceeds its committed budget

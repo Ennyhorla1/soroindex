@@ -19,6 +19,27 @@
   to five times in a row, and writes nothing meanwhile. A real retention gap
   is still `ErrRetentionGap`, and other RPC errors are not retried. This was
   the nightly `follow-testnet` failure of 17 and 23 December 2026.
+- Add `sep47idx watch`: follows `GET /v1/events/upgrades` of a running server and
+  prints each upgrade with what its claims did (declared SEPs added or removed,
+  inferred status changes), reconnecting with `Last-Event-ID` so a dropped
+  connection resumes after the last ledger seen. `--contract`, `--sep`,
+  `--since`, `--max-events` and `--json`; Ctrl-C and SIGTERM exit 0. The client's
+  SSE parser now handles an event split across reads (#284).
+- Add the SEP-44 rule file (`rules/sep-0044.json`, sep44-v0.2.1): the
+  `transfer_memo(Address, Address, i128, u64)` function, requiring SEP-41. Its
+  `source` records the SEP text version, the commit it was diffed against and
+  the date. No golden Wasm fixture is committed for it: see `docs/rule-files.md` (#241, partly).
+- Add `sep47idx rules list | check FILE | try FILE WASM`: list the loaded rule files
+  with their SHA-256, validate a file the way the loader does with the line,
+  column and field path of the first defect, and run the matcher with a candidate
+  file against a local Wasm, offline (#244). `match.CheckRuleFile` returns the
+  position; `ParseRuleFile` errors are unchanged.
+- Add `scripts/loadtest`, a standard-library load generator that replays a request
+  mix against `sep47idx serve` and prints p50, p95 and p99 per route, and
+  `make loadtest`, which builds the 1M-claim fixture and runs it. The recorded
+  run is in `docs/query-benchmark.md` (#278).
+- Fix the build of `main`: a merge left `internal/api/server.go` without a closing
+  brace and `snapshot_test.go` with a duplicated line.
 - Add `sep47idx completion bash|zsh|fish`. The script is built from the
   command table and each command's own flag set, completes every command and
   flag plus the values of `--network`, `--tier` and `--kind`, and is tested by

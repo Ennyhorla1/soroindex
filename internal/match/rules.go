@@ -93,128 +93,163 @@ func ParseRuleFile(b []byte) (RuleFile, error) {
 	return r, nil
 }
 
+// FieldError is a validation failure that knows where in the rule file it
+// is. Its message is the one validate always gave, so error text is the same
+// whether or not a caller asks for the location; CheckRuleFile uses Path to
+// point at the line.
+type FieldError struct {
+	// Path is a JSON path such as required[3].inputs[1], "" for the file.
+	Path string
+	Err  error
+}
+
+func (e *FieldError) Error() string { return e.Err.Error() }
+func (e *FieldError) Unwrap() error { return e.Err }
+
+// at wraps err with the path of the field it is about.
+func at(path string, format string, args ...any) error {
+	return &FieldError{Path: path, Err: fmt.Errorf(format, args...)}
+}
+
+// validTypeList checks one position's list of accepted types.
+func validTypeList(path string, alts []string, describe func(t string) string, empty string) error {
+	if len(alts) == 0 {
+		return at(path, "%s", empty)
+	}
+	dup := map[string]bool{}
+	for _, t := range alts {
+		if !typeRe.MatchString(t) || dup[t] {
+			return at(path, "%s", describe(t))
+		}
+		dup[t] = true
+	}
+	return nil
+}
+
 func (r RuleFile) validate() error {
 	switch {
 	case r.SEP < 1 || r.SEP > 999999:
-		return fmt.Errorf("sep %d out of range", r.SEP)
+		return at("sep", "sep %d out of range", r.SEP)
 	case !rulesetRe.MatchString(r.RulesetVersion):
-		return fmt.Errorf("ruleset_version %q does not match %s", r.RulesetVersion, rulesetRe)
+		return at("ruleset_version", "ruleset_version %q does not match %s", r.RulesetVersion, rulesetRe)
 	case len(r.Source) < 20:
-		return errors.New("source must say where the rules came from")
+		return at("source", "source must say where the rules came from")
 	case len(r.Required) == 0:
-		return errors.New("required is empty")
+		return at("required", "required is empty")
 	case r.Optional == nil:
-		return errors.New("optional must be present (use [])")
+		return at("", "optional must be present (use [])")
 	}
 	if err := r.validateRequires(); err != nil {
 		return err
 	}
 	seen := map[string]bool{}
-	for _, f := range append(append([]FnRule{}, r.Required...), r.Optional...) {
-		if !fnNameRe.MatchString(f.Fn) {
-			return fmt.Errorf("function name %q invalid", f.Fn)
-		}
-		if seen[f.Fn] {
-			return fmt.Errorf("function %q listed twice", f.Fn)
-		}
-		seen[f.Fn] = true
-		if f.Inputs == nil || f.Output == nil {
-			return fmt.Errorf("%s: inputs and output must be present", f.Fn)
-		}
-		if len(f.Output) > 1 {
-			return fmt.Errorf("%s: at most one output type", f.Fn)
-		}
-		for i, alts := range f.Inputs {
-			if len(alts) == 0 {
-				return fmt.Errorf("%s: input %d accepts no type", f.Fn, i)
+	for _, list := range []struct {
+		name  string
+		rules []FnRule
+	}{{"required", r.Required}, {"optional", r.Optional}} {
+		for i, f := range list.rules {
+			base := fmt.Sprintf("%s[%d]", list.name, i)
+			if !fnNameRe.MatchString(f.Fn) {
+				return at(base+".fn", "function name %q invalid", f.Fn)
 			}
-			dup := map[string]bool{}
-			for _, t := range alts {
-				if !typeRe.MatchString(t) || dup[t] {
-					return fmt.Errorf("%s: input %d type %q invalid or repeated", f.Fn, i, t)
+			if seen[f.Fn] {
+				return at(base+".fn", "function %q listed twice", f.Fn)
+			}
+			seen[f.Fn] = true
+			if f.Inputs == nil || f.Output == nil {
+				return at(base, "%s: inputs and output must be present", f.Fn)
+			}
+			if len(f.Output) > 1 {
+				return at(base+".output", "%s: at most one output type", f.Fn)
+			}
+			for j, alts := range f.Inputs {
+				fn := f.Fn
+				j := j
+				if err := validTypeList(fmt.Sprintf("%s.inputs[%d]", base, j), alts,
+					func(t string) string { return fmt.Sprintf("%s: input %d type %q invalid or repeated", fn, j, t) },
+					fmt.Sprintf("%s: input %d accepts no type", fn, j)); err != nil {
+					return err
 				}
-				dup[t] = true
 			}
-		}
-		for _, t := range f.Output {
-			if !typeRe.MatchString(t) {
-				return fmt.Errorf("%s: output type %q invalid", f.Fn, t)
+			for k, t := range f.Output {
+				if !typeRe.MatchString(t) {
+					return at(fmt.Sprintf("%s.output[%d]", base, k), "%s: output type %q invalid", f.Fn, t)
+				}
 			}
 		}
 	}
-	for name, udt := range r.Types {
+	names := make([]string, 0, len(r.Types))
+	for name := range r.Types {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		udt := r.Types[name]
+		base := "types." + name
 		if !fnNameRe.MatchString(name) {
-			return fmt.Errorf("type name %q invalid", name)
+			return at(base, "type name %q invalid", name)
 		}
 		switch udt.Kind {
 		case "struct":
 			for i, alts := range udt.Fields {
-				if len(alts) == 0 {
-					return fmt.Errorf("%s: field %d accepts no type", name, i)
-				}
-				dup := map[string]bool{}
-				for _, t := range alts {
-					if !typeRe.MatchString(t) || dup[t] {
-						return fmt.Errorf("%s: field %d type %q invalid or repeated", name, i, t)
-					}
-					dup[t] = true
+				i := i
+				if err := validTypeList(fmt.Sprintf("%s.fields[%d]", base, i), alts,
+					func(t string) string { return fmt.Sprintf("%s: field %d type %q invalid or repeated", name, i, t) },
+					fmt.Sprintf("%s: field %d accepts no type", name, i)); err != nil {
+					return err
 				}
 			}
 		case "union":
 			for i, alts := range udt.Cases {
+				// A union case may carry no type at all.
 				dup := map[string]bool{}
 				for _, t := range alts {
 					if !typeRe.MatchString(t) || dup[t] {
-						return fmt.Errorf("%s: case %d type %q invalid or repeated", name, i, t)
+						return at(fmt.Sprintf("%s.cases[%d]", base, i), "%s: case %d type %q invalid or repeated", name, i, t)
 					}
 					dup[t] = true
 				}
 			}
 		case "enum", "error_enum":
 		default:
-			return fmt.Errorf("type %s: unknown kind %q", name, udt.Kind)
+			return at(base+".kind", "type %s: unknown kind %q", name, udt.Kind)
 		}
 	}
 	seenEvents := map[string]bool{}
-	for _, ev := range r.Events {
+	for i, ev := range r.Events {
+		base := fmt.Sprintf("events[%d]", i)
 		if !fnNameRe.MatchString(ev.Name) {
-			return fmt.Errorf("event name %q invalid", ev.Name)
+			return at(base+".name", "event name %q invalid", ev.Name)
 		}
 		if seenEvents[ev.Name] {
-			return fmt.Errorf("event %q listed twice", ev.Name)
+			return at(base+".name", "event %q listed twice", ev.Name)
 		}
 		seenEvents[ev.Name] = true
 		if ev.Topics == nil || ev.Data == nil {
-			return fmt.Errorf("event %s: topics and data must be present", ev.Name)
+			return at(base, "event %s: topics and data must be present", ev.Name)
 		}
 		if ev.DataFormat != "" && !eventDataFormats[ev.DataFormat] {
-			return fmt.Errorf("event %s: data_format %q is not single-value, vec or map", ev.Name, ev.DataFormat)
+			return at(base+".data_format", "event %s: data_format %q is not single-value, vec or map", ev.Name, ev.DataFormat)
 		}
 		if ev.DataFormat == "single-value" && len(ev.Data) != 1 {
-			return fmt.Errorf("event %s: single-value data_format needs exactly one data entry", ev.Name)
+			return at(base+".data_format", "event %s: single-value data_format needs exactly one data entry", ev.Name)
 		}
-		for i, alts := range ev.Topics {
-			if len(alts) == 0 {
-				return fmt.Errorf("event %s: topic %d accepts no type", ev.Name, i)
-			}
-			dup := map[string]bool{}
-			for _, t := range alts {
-				if !typeRe.MatchString(t) || dup[t] {
-					return fmt.Errorf("event %s: topic %d type %q invalid or repeated", ev.Name, i, t)
-				}
-				dup[t] = true
+		for j, alts := range ev.Topics {
+			name, j := ev.Name, j
+			if err := validTypeList(fmt.Sprintf("%s.topics[%d]", base, j), alts,
+				func(t string) string {
+					return fmt.Sprintf("event %s: topic %d type %q invalid or repeated", name, j, t)
+				},
+				fmt.Sprintf("event %s: topic %d accepts no type", name, j)); err != nil {
+				return err
 			}
 		}
-		for i, alts := range ev.Data {
-			if len(alts) == 0 {
-				return fmt.Errorf("event %s: data %d accepts no type", ev.Name, i)
-			}
-			dup := map[string]bool{}
-			for _, t := range alts {
-				if !typeRe.MatchString(t) || dup[t] {
-					return fmt.Errorf("event %s: data %d type %q invalid or repeated", ev.Name, i, t)
-				}
-				dup[t] = true
+		for j, alts := range ev.Data {
+			name, j := ev.Name, j
+			if err := validTypeList(fmt.Sprintf("%s.data[%d]", base, j), alts,
+				func(t string) string { return fmt.Sprintf("event %s: data %d type %q invalid or repeated", name, j, t) },
+				fmt.Sprintf("event %s: data %d accepts no type", name, j)); err != nil {
+				return err
 			}
 		}
 	}
@@ -226,12 +261,12 @@ func (r RuleFile) validateRequires() error {
 		return nil
 	}
 	seen := map[int]bool{}
-	for _, sep := range r.Requires {
+	for i, sep := range r.Requires {
 		if sep < 1 || sep > 999999 {
-			return fmt.Errorf("requires sep %d out of range", sep)
+			return at(fmt.Sprintf("requires[%d]", i), "requires sep %d out of range", sep)
 		}
 		if seen[sep] {
-			return fmt.Errorf("requires sep %d listed twice", sep)
+			return at(fmt.Sprintf("requires[%d]", i), "requires sep %d listed twice", sep)
 		}
 		seen[sep] = true
 	}

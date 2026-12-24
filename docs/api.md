@@ -1560,6 +1560,7 @@ GET /v1/contracts?implements=41&tier=inferred
   "ruleset_versions": {
     "40": "sep40-v0.1.0",
     "41": "sep41-v0.5.2",
+    "44": "sep44-v0.2.1",
     "50": "sep50-v0.2.0",
     "56": "sep56-v0.1.2-r1",
     "61": "sep61-v0.0.1"
@@ -1682,6 +1683,24 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACHTU
       },
       "protocol": false,
       "source": "sep47-meta",
+      "anomaly": null
+    },
+    {
+      "sep": 44,
+      "declared": false,
+      "inferred": {
+        "status": "mismatch",
+        "ruleset_version": "sep44-v0.2.1",
+        "missing": [
+          "sep-41",
+          "transfer_memo"
+        ],
+        "mismatched": [],
+        "matched_version": null
+      },
+      "verified": null,
+      "protocol": false,
+      "source": "interface-match",
       "anomaly": null
     },
     {
@@ -1931,6 +1950,24 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPWAU
       "verified": null,
       "protocol": false,
       "source": "sep47-meta",
+      "anomaly": null
+    },
+    {
+      "sep": 44,
+      "declared": false,
+      "inferred": {
+        "status": "mismatch",
+        "ruleset_version": "sep44-v0.2.1",
+        "missing": [
+          "sep-41",
+          "transfer_memo"
+        ],
+        "mismatched": [],
+        "matched_version": null
+      },
+      "verified": null,
+      "protocol": false,
+      "source": "interface-match",
       "anomaly": null
     },
     {
@@ -2191,6 +2228,24 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "anomaly": null
         },
         {
+          "sep": 44,
+          "declared": false,
+          "inferred": {
+            "status": "mismatch",
+            "ruleset_version": "sep44-v0.2.1",
+            "missing": [
+              "sep-41",
+              "transfer_memo"
+            ],
+            "mismatched": [],
+            "matched_version": null
+          },
+          "verified": null,
+          "protocol": false,
+          "source": "interface-match",
+          "anomaly": null
+        },
+        {
           "sep": 50,
           "declared": false,
           "inferred": {
@@ -2416,6 +2471,24 @@ GET /v1/contracts/CDYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALGRU/histo
           "verified": null,
           "protocol": false,
           "source": "sep47-meta",
+          "anomaly": null
+        },
+        {
+          "sep": 44,
+          "declared": false,
+          "inferred": {
+            "status": "mismatch",
+            "ruleset_version": "sep44-v0.2.1",
+            "missing": [
+              "sep-41",
+              "transfer_memo"
+            ],
+            "mismatched": [],
+            "matched_version": null
+          },
+          "verified": null,
+          "protocol": false,
+          "source": "interface-match",
           "anomaly": null
         },
         {
@@ -2707,6 +2780,29 @@ GET /v1/wasm/2cf19ac29ba8a9f53eda71c1b15a322d7704db28ed8d98d9e77ea8ce22fa5880
       "matched_variants": {
         "transfer.inputs[1]": "MuxedAddress"
       },
+      "extra": [
+        "mint",
+        "upgrade",
+        "__constructor"
+      ],
+      "coverage": {
+        "required_ok": 8,
+        "optional_ok": 0,
+        "extra": 3
+      },
+      "matched_version": null
+    },
+    {
+      "sep": 44,
+      "ruleset_version": "sep44-v0.2.1",
+      "status": "mismatch",
+      "ok_count": 0,
+      "missing": [
+        "sep-41",
+        "transfer_memo"
+      ],
+      "mismatched": [],
+      "matched_variants": {},
       "extra": [
         "mint",
         "upgrade",
@@ -3040,6 +3136,15 @@ GET /v1/rules
         "sep41-v0.3.0",
         "sep41-v0.1.0"
       ]
+    },
+    {
+      "sep": 44,
+      "ruleset_version": "sep44-v0.2.1",
+      "source": "stellar/stellar-protocol ecosystem/sep-0044.md, Version 0.2.1, Updated 2024-09-09, Status Draft; file last changed in commit d4d17e6c73 (2025-06-17), master at 347763fe47; diffed against live text on 2026-12-23. The transfer event (fourth topic undefined) is not matched: no type can be required of it",
+      "sha256": "1f3314a75cc368191de93a4f615579b39bfcf9738be55f58c06b8727748cdeb5",
+      "required_functions": 1,
+      "optional_functions": 0,
+      "history_versions": []
     },
     {
       "sep": 50,

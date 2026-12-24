@@ -42,7 +42,7 @@ func indexFixtures(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ix := &ingest.Indexer{Store: s, Rules: rf, Limits: sepmeta.DefaultLimits(), Claims: claims.Default(sepmeta.DefaultLimits()),
+	ix := &ingest.Indexer{Store: s, Rules: rf, Matcher: match.Matcher{}.WithRules(rf), Limits: sepmeta.DefaultLimits(), Claims: claims.Default(sepmeta.DefaultLimits()),
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now}
 	facts := ingest.ContractFacts{Ledger: 10}
 	for _, name := range inspectFixtures {

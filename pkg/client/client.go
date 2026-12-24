@@ -2,6 +2,7 @@
 package client
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -762,57 +763,52 @@ func (c *Client) UpgradesStreamFiltered(ctx context.Context, since uint32, filte
 	return parseSSE(resp.Body, handler)
 }
 
-// parseSSE parses Server-Sent Events from the response body.
+// maxSSELine bounds one line of the stream, so a server that never sends a
+// newline cannot make the client buffer without limit.
+const maxSSELine = 1 << 20
+
+// parseSSE parses Server-Sent Events from the response body: events are
+// separated by blank lines, and each has fields like "id: 123" and
+// "data: {...}". It reads line by line, so an event split across several
+// reads of the body is still one event.
 func parseSSE(body io.Reader, handler func(VersionChange) error) error {
-	// Simple SSE parser: events are separated by blank lines.
-	// Each event has fields like "id: 123", "data: {...}".
 	var data strings.Builder
-	buf := make([]byte, 4096)
-	for {
-		n, err := body.Read(buf)
-		if n > 0 {
-			chunk := string(buf[:n])
-			lines := strings.Split(chunk, "\n")
-			for _, line := range lines {
-				line = strings.TrimSuffix(line, "\r")
-				if line == "" {
-					// End of event - process it.
-					if data.Len() > 0 {
-						var change VersionChange
-						if err := json.Unmarshal([]byte(data.String()), &change); err != nil {
-							// Skip malformed events.
-						} else if err := handler(change); err != nil {
-							return err
-						}
-						data.Reset()
-					}
-					continue
-				}
-				if strings.HasPrefix(line, "id:") {
-					_ = strings.TrimSpace(line[3:]) // event ID, not used but parsed for spec compliance
-				} else if strings.HasPrefix(line, "data:") {
-					if data.Len() > 0 {
-						data.WriteString("\n")
-					}
-					data.WriteString(strings.TrimSpace(line[5:]))
-				}
-				// Ignore other fields like "retry:", "event:", etc.
-			}
+	// dispatch hands the pending event to the handler. A malformed event is
+	// skipped; an error from the handler stops the stream.
+	dispatch := func() error {
+		defer data.Reset()
+		if data.Len() == 0 {
+			return nil
 		}
-		if err != nil {
-			if err == io.EOF {
-				// Process any pending event.
-				if data.Len() > 0 {
-					var change VersionChange
-					if err := json.Unmarshal([]byte(data.String()), &change); err == nil {
-						_ = handler(change)
-					}
-				}
-				return nil
-			}
-			return err
+		var change VersionChange
+		if json.Unmarshal([]byte(data.String()), &change) != nil {
+			return nil
 		}
+		return handler(change)
 	}
+	sc := bufio.NewScanner(body)
+	sc.Buffer(make([]byte, 0, 4096), maxSSELine)
+	for sc.Scan() {
+		line := strings.TrimSuffix(sc.Text(), "\r")
+		switch {
+		case line == "":
+			if err := dispatch(); err != nil {
+				return err
+			}
+		case strings.HasPrefix(line, "data:"):
+			if data.Len() > 0 {
+				data.WriteString("\n")
+			}
+			data.WriteString(strings.TrimSpace(line[5:]))
+		}
+		// "id:", "retry:", "event:" and comments are not needed: the
+		// ledger is in the data, and the server sets the retry delay.
+	}
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	// The stream ended without a blank line after the last event.
+	return dispatch()
 }
 
 // --- Helper functions ---
