@@ -68,6 +68,7 @@ func failuresPastFlags(t *testing.T) map[string][][]string {
 	missingConfig := filepath.Join(t.TempDir(), "missing.json")
 	return map[string][][]string{
 		"backup":      {{"--json"}},
+		"bootstrap":   {{"--json"}},
 		"check":       {{"--sample", "0", "--json"}},
 		"completion":  {{"--json"}, {"powershell", "--json"}},
 		"config":      {{"--json"}, {"check", "--json"}, {"check", missingConfig, "--json"}},

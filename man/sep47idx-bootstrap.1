@@ -1,0 +1,34 @@
+.TH "SEP47IDX-bootstrap" "1"
+.SH NAME
+sep47idx-bootstrap \- bootstrap a new index from a published database snapshot
+.SH SYNOPSIS
+.B sep47idx bootstrap
+.RI [ options ]
+.SH DESCRIPTION
+bootstrap a new index from a published database snapshot
+.SH OPTIONS
+.nf
+Usage of bootstrap:
+  -allow-insecure-http
+        allow plain http:// RPC URLs for non-loopback hosts (env SEP47IDX_ALLOW_INSECURE_HTTP)
+  -config string
+        path to a JSON config file (env SEP47IDX_CONFIG); flags > env > file > defaults; secrets are not accepted from the file
+  -db string
+        SQLite database path (env SEP47IDX_DB; default ./data/<network>.db)
+  -json
+        print JSON (env SEP47IDX_JSON)
+  -network string
+        network: mainnet, testnet, or futurenet (env SEP47IDX_NETWORK) (default "testnet")
+  -rpc-concurrency int
+        RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY) (default 4)
+  -rpc-header-name string
+        HTTP header name to send on every RPC request, e.g. Authorization (env SEP47IDX_RPC_HEADER_NAME)
+  -rpc-header-value string
+        value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
+  -rpc-timeout duration
+        timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
+  -rpc-url value
+        Stellar RPC URL; repeat the flag or comma-separate URLs (env SEP47IDX_RPC_URL) to add failover providers, tried in the order given (testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -snapshot string
+        path to exported snapshot directory or database file
+.fi

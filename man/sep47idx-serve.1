@@ -11,6 +11,8 @@ serve the index through the read-only JSON API
 Usage of serve:
   -addr string
         HTTP listen address (default ":8080")
+  -allow-insecure-http
+        allow plain http:// RPC URLs for non-loopback hosts (env SEP47IDX_ALLOW_INSECURE_HTTP)
   -cache-max-age duration
         max-age of Cache-Control on index reads; keep it at or above the sync --interval; 0 sends no-cache so caches always revalidate (default 10s)
   -config string
@@ -25,6 +27,10 @@ Usage of serve:
         print JSON (env SEP47IDX_JSON)
   -max-header-bytes int
         maximum size of request headers in bytes (default 16384)
+  -max-streams int
+        open upgrade streams (GET /v1/events/upgrades) in the whole process; over it a request gets 429; 0 disables the cap (env SEP47IDX_MAX_STREAMS) (default 1000)
+  -max-streams-per-ip int
+        open upgrade streams per peer IP; over it a request gets 429; 0 disables the cap (env SEP47IDX_MAX_STREAMS_PER_IP) (default 20)
   -metrics
         serve Prometheus-text request counts and latency histograms at /metrics
   -network string
@@ -45,8 +51,16 @@ Usage of serve:
         value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
   -rpc-timeout duration
         timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
-  -rpc-url string
-        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -rpc-url value
+        Stellar RPC URL; repeat the flag or comma-separate URLs (env SEP47IDX_RPC_URL) to add failover providers, tried in the order given (testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -sqlite-busy-timeout duration
+        how long a connection waits on a lock before failing (env SEP47IDX_SQLITE_BUSY_TIMEOUT) (default 10s)
+  -sqlite-cache-kib int
+        SQLite page cache per connection in KiB (env SEP47IDX_SQLITE_CACHE_KIB) (default 2000)
+  -sqlite-mmap-mib int
+        SQLite memory-mapped read size in MiB; -1 turns mmap off (env SEP47IDX_SQLITE_MMAP_MIB) (default -1)
+  -sqlite-wal-autocheckpoint int
+        WAL pages that trigger a checkpoint; -1 turns it off; applied to the writer only, never to read-only connections (env SEP47IDX_SQLITE_WAL_AUTOCHECKPOINT) (default 1000)
   -wait-for-db duration
         duration to wait for the database to be initialized by sync
   -write-timeout duration

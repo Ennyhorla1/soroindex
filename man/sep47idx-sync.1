@@ -9,6 +9,8 @@ seed the index, sync ledgers or recompute matches
 .SH OPTIONS
 .nf
 Usage of sync:
+  -allow-insecure-http
+        allow plain http:// RPC URLs for non-loopback hosts (env SEP47IDX_ALLOW_INSECURE_HTTP)
   -allow-invocation
         run claim sources that simulate contract calls (none ship by default)
   -config string
@@ -37,6 +39,8 @@ Usage of sync:
         match.partial_threshold (default 0.5)
   -recompute
         re-run the matcher for Wasm whose stored ruleset_version differs from the loaded rules (no network)
+  -refetch-functions
+        re-fetch wasm with a spec but no stored functions_json (analyzed before migration 0002)
   -rpc-concurrency int
         RPC requests in flight (env SEP47IDX_RPC_CONCURRENCY) (default 4)
   -rpc-header-name string
@@ -45,10 +49,18 @@ Usage of sync:
         value for --rpc-header-name; never logged or stored (env SEP47IDX_RPC_HEADER_VALUE)
   -rpc-timeout duration
         timeout per RPC attempt (env SEP47IDX_RPC_TIMEOUT) (default 30s)
-  -rpc-url string
-        Stellar RPC URL (env SEP47IDX_RPC_URL; testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
+  -rpc-url value
+        Stellar RPC URL; repeat the flag or comma-separate URLs (env SEP47IDX_RPC_URL) to add failover providers, tried in the order given (testnet default https://soroban-testnet.stellar.org, futurenet default https://rpc-futurenet.stellar.org)
   -seed string
         CSV of contract_id[,wasm_hash] to seed from (e.g. the Hubble Q2 export)
+  -sqlite-busy-timeout duration
+        how long a connection waits on a lock before failing (env SEP47IDX_SQLITE_BUSY_TIMEOUT) (default 10s)
+  -sqlite-cache-kib int
+        SQLite page cache per connection in KiB (env SEP47IDX_SQLITE_CACHE_KIB) (default 2000)
+  -sqlite-mmap-mib int
+        SQLite memory-mapped read size in MiB; -1 turns mmap off (env SEP47IDX_SQLITE_MMAP_MIB) (default -1)
+  -sqlite-wal-autocheckpoint int
+        WAL pages that trigger a checkpoint; -1 turns it off; applied to the writer only, never to read-only connections (env SEP47IDX_SQLITE_WAL_AUTOCHECKPOINT) (default 1000)
   -start-ledger uint
         first ledger to index on an unseeded database
   -stop-ledger uint

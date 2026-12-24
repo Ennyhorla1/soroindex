@@ -35,30 +35,32 @@ func init() {
 // syncFlags are the flags only sync takes, registered once so `config check`
 // accepts exactly the keys sync does.
 type syncFlags struct {
-	seed            *string
-	allowInvocation *bool
-	recompute       *bool
-	threshold       *float64
-	start           *uint64
-	stop            *uint64
-	until           *uint64
-	follow          *bool
-	interval        *time.Duration
-	verifyURL       *string
+	seed             *string
+	allowInvocation  *bool
+	recompute        *bool
+	refetchFunctions *bool
+	threshold        *float64
+	start            *uint64
+	stop             *uint64
+	until            *uint64
+	follow           *bool
+	interval         *time.Duration
+	verifyURL        *string
 }
 
 func registerSyncFlags(fs *flag.FlagSet) syncFlags {
 	return syncFlags{
-		seed:            fs.String("seed", "", "CSV of contract_id[,wasm_hash] to seed from (e.g. the Hubble Q2 export)"),
-		allowInvocation: fs.Bool("allow-invocation", false, "run claim sources that simulate contract calls (none ship by default)"),
-		recompute:       fs.Bool("recompute", false, "re-run the matcher for Wasm whose stored ruleset_version differs from the loaded rules (no network)"),
-		threshold:       fs.Float64("partial-threshold", match.DefaultPartialThreshold, "match.partial_threshold"),
-		start:           fs.Uint64("start-ledger", 0, "first ledger to index on an unseeded database"),
-		stop:            fs.Uint64("stop-ledger", 0, "stop after committing this ledger; 0 means no limit (must be >= start-ledger when both are set)"),
-		until:           fs.Uint64("until-ledger", 0, "sync up to and including this ledger, then exit 0; nothing past it is written (cannot be combined with --follow or --stop-ledger, and must not be below last_ledger)"),
-		follow:          fs.Bool("follow", false, "poll for new ledgers after catching up"),
-		interval:        fs.Duration("interval", 5*time.Second, "poll interval when following"),
-		verifyURL:       fs.String("verify-url", "", "secondary RPC URL to cross-check ledger hashes against the primary (must serve the same network)"),
+		seed:             fs.String("seed", "", "CSV of contract_id[,wasm_hash] to seed from (e.g. the Hubble Q2 export)"),
+		allowInvocation:  fs.Bool("allow-invocation", false, "run claim sources that simulate contract calls (none ship by default)"),
+		recompute:        fs.Bool("recompute", false, "re-run the matcher for Wasm whose stored ruleset_version differs from the loaded rules (no network)"),
+		refetchFunctions: fs.Bool("refetch-functions", false, "re-fetch wasm with a spec but no stored functions_json (analyzed before migration 0002)"),
+		threshold:        fs.Float64("partial-threshold", match.DefaultPartialThreshold, "match.partial_threshold"),
+		start:            fs.Uint64("start-ledger", 0, "first ledger to index on an unseeded database"),
+		stop:             fs.Uint64("stop-ledger", 0, "stop after committing this ledger; 0 means no limit (must be >= start-ledger when both are set)"),
+		until:            fs.Uint64("until-ledger", 0, "sync up to and including this ledger, then exit 0; nothing past it is written (cannot be combined with --follow or --stop-ledger, and must not be below last_ledger)"),
+		follow:           fs.Bool("follow", false, "poll for new ledgers after catching up"),
+		interval:         fs.Duration("interval", 5*time.Second, "poll interval when following"),
+		verifyURL:        fs.String("verify-url", "", "secondary RPC URL to cross-check ledger hashes against the primary (must serve the same network)"),
 	}
 }
 
@@ -106,7 +108,7 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	resolveLimits := config.RegisterLimits(flags)
 	pragmas := registerPragmaFlags(flags)
 	sf := registerSyncFlags(flags)
-	seed, allowInvocation, recompute, threshold := sf.seed, sf.allowInvocation, sf.recompute, sf.threshold
+	seed, allowInvocation, recompute, refetchFunctions, threshold := sf.seed, sf.allowInvocation, sf.recompute, sf.refetchFunctions, sf.threshold
 	start, stop, until, follow, interval, verifyURL := sf.start, sf.stop, sf.until, sf.follow, sf.interval, sf.verifyURL
 	if err := parse(flags, args); err != nil {
 		return readExit("sync", err, stderr, jsonMode)
@@ -207,7 +209,11 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if *recompute {
-		rs, err := ix.Recompute(ctx)
+		var refetch bool
+		if *refetchFunctions {
+			refetch = true
+		}
+		rs, err := ix.Recompute(ctx, refetch)
 		if err != nil {
 			return fail(stderr, jsonMode, "sync", fmt.Errorf("recompute: %w", err))
 		}

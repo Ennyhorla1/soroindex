@@ -197,6 +197,28 @@ The destination path must not already exist; SQLite refuses to overwrite an exis
 
 **Restore** by replacing the live database file while sync is stopped, then restarting sync. A snapshot records its network passphrase and schema version and refuses to open for a different network.
 
+**Bootstrapping from a snapshot**
+
+If you have a published database snapshot (produced by `sep47idx export`), you can start a new index from it without needing BigQuery access. This is useful for self-hosters who want to avoid the hours-long Hubble export process.
+
+```sh
+# Verify and copy a snapshot into place
+sep47idx bootstrap --snapshot /path/to/export-directory
+# After bootstrap, sync resumes from the snapshot's last_ledger
+sep47idx sync --network testnet --db data/testnet.db
+```
+
+The `bootstrap` command verifies the snapshot's integrity before use:
+- **SHA-256 from manifest**: Each CSV file's hash is checked against `manifest.json`
+- **Network passphrase**: The snapshot's network must match the configured network
+- **Schema version**: The snapshot's schema version must match the binary's known schema
+
+If any verification fails, the command aborts without touching the target database.
+
+After a successful bootstrap, incremental `sync` will resume from the snapshot's recorded `last_ledger`. If the snapshot is older than the RPC's retained history, `sync` will report `ErrRetentionGap` and suggest seeding or backfilling.
+
+`sep47idx backup` can be used to create a consistent snapshot while `sync` is running. See the [Backups](#backups) section for details.
+
 **Note:** `sep47idx maintenance` should be run before a backup you intend to keep long-term. Maintenance checkpoints the WAL, reclaims free pages and refreshes query statistics, leaving the database in the smallest and most consistent state.
 
 ## Maintenance

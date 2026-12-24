@@ -85,7 +85,7 @@ func TestRecomputeOnlyStaleRows(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	st, err := ix.Recompute(ctx)
+	st, err := ix.Recompute(ctx, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestRecomputeOnlyStaleRows(t *testing.T) {
 	if v, _ := s.State(ctx, store.KeyRulesetVersions); v != "sep41-v0.5.2-r1" {
 		t.Fatalf("ruleset_versions = %q", v)
 	}
-	st2, err := ix.Recompute(ctx)
+	st2, err := ix.Recompute(ctx, false)
 	if err != nil || st2.Recomputed != 0 || st2.NoSpec != 0 {
 		t.Fatalf("second recompute did work: %+v, %v", st2, err)
 	}
@@ -147,6 +147,63 @@ func TestFunctionsJSONWrittenAndKeptOnArchival(t *testing.T) {
 }
 
 // TestRecomputePicksUpSEP50And56EventRules is #320's check that bumping the
+// TestRecomputeRefetchesPre0002 verifies that --refetch-functions fetches Wasm with a spec
+// but no stored functions_json (analyzed before migration 0002), re-analyzes them, and
+// stores the new functions_json in the database.
+func TestRecomputeRefetchesPre0002(t *testing.T) {
+	ctx := context.Background()
+	fullCode, full := wasmFixture(t, "token_full_sep.wasm")
+	f := &entryRPC{t: t, latest: 100, code: map[string][]byte{full: fullCode}}
+	ix, s := newIndexer(t, f)
+
+	// Seed a Wasm with a spec but no functions_json (analyzed before migration 0002).
+	tx, err := s.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.UpsertWasm(ctx, store.WasmRow{Hash: full, HasSpec: true, ParseStatus: "ok", ParserVersion: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Run --recompute with --refetch-functions: it should fetch, re-analyze, and store functions_json.
+	_, err = ix.Recompute(ctx, true) // true = refetch
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify functions_json was stored after re-analysis.
+	var fn2 string
+	if err := s.DB.QueryRow(`SELECT functions_json FROM wasm WHERE hash = ?`, full).Scan(&fn2); err != nil {
+		t.Fatal(err)
+	}
+	var fns []struct{ Name string }
+	if err := json.Unmarshal([]byte(fn2), &fns); err != nil || len(fns) == 0 {
+		t.Fatalf("expected functions stored after refetch, got %q (%v)", fn2, err)
+	}
+
+	// Verify interface_matches was updated.
+	var status string
+	var ok int
+	if err := s.DB.QueryRow(`SELECT status, ok_count FROM interface_matches WHERE wasm_hash = ? AND sep = 41`, full).Scan(&status, &ok); err != nil {
+		t.Fatal(err)
+	}
+	if status != "match" || ok != 10 {
+		t.Fatalf("expected status match 10/10, got %s %d", status, ok)
+	}
+
+	// Run again with refetch=false: should not re-fetch.
+	st2, err := ix.Recompute(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st2.NeedsRefetch != 0 {
+		t.Fatalf("second recompute should have NeedsRefetch=0, got %+v", st2)
+	}
+}
+
 // SEP-50 and SEP-56 rule files (events added, ruleset_version bumped)
 // recomputes every stored Wasm under both new versions in one run. Two rule
 // files moving at once is the case that matters: a Wasm recomputed for one
@@ -187,7 +244,7 @@ func TestRecomputePicksUpSEP50And56EventRules(t *testing.T) {
 	calls := f.calls
 
 	ix.Rules = current
-	st, err := ix.Recompute(ctx)
+	st, err := ix.Recompute(ctx, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +270,7 @@ func TestRecomputePicksUpSEP50And56EventRules(t *testing.T) {
 	if err := s.DB.QueryRow(`SELECT status FROM interface_matches WHERE wasm_hash = ? AND sep = 56 AND ruleset_version = 'sep56-v0.1.2-r1'`, vault).Scan(&status); err != nil || status != "match" {
 		t.Fatalf("vault SEP-56 status under r1 = %q, %v; want match", status, err)
 	}
-	st2, err := ix.Recompute(ctx)
+	st2, err := ix.Recompute(ctx, false)
 	if err != nil || st2.Recomputed != 0 {
 		t.Fatalf("second recompute did work: %+v, %v", st2, err)
 	}
@@ -309,7 +366,7 @@ func TestRecomputeRefreshesMatchedVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	st, err := ix.Recompute(ctx)
+	st, err := ix.Recompute(ctx, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +378,7 @@ func TestRecomputeRefreshesMatchedVersions(t *testing.T) {
 	}
 
 	ix.Versions = shippedVersions(t).Highest
-	st, err = ix.Recompute(ctx)
+	st, err = ix.Recompute(ctx, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +391,7 @@ func TestRecomputeRefreshesMatchedVersions(t *testing.T) {
 	if f.calls != calls {
 		t.Errorf("recompute made %d RPC calls", f.calls-calls)
 	}
-	if st, err := ix.Recompute(ctx); err != nil || st.VersionsRefreshed != 0 {
+	if st, err := ix.Recompute(ctx, false); err != nil || st.VersionsRefreshed != 0 {
 		t.Errorf("second recompute = %+v, %v; want nothing left to refresh", st, err)
 	}
 }
