@@ -141,6 +141,8 @@ var catalog = []Entry{
 		Meaning: "The RPC response is not valid JSON-RPC 2.0 for the requested method."},
 	{Code: "rpc_unavailable", Exit: ExitError, SentinelName: "rpc.ErrNoProviders", Err: rpc.ErrNoProviders,
 		Meaning: "Every RPC URL in the failover pool was tried and failed."},
+	{Code: "rpc_unavailable", Exit: ExitError, SentinelName: "ingest.ErrLedgerOutOfRange", Err: ingest.ErrLedgerOutOfRange,
+		Meaning: "The RPC node kept refusing the next ledger as outside its window after sync rechecked the window five times; usually a node behind a load balancer that is not catching up."},
 	{Code: "network_mismatch", Exit: ExitError, SentinelName: "rpc.ErrPassphraseMismatch", Err: rpc.ErrPassphraseMismatch,
 		Meaning: "An RPC provider serves a different network passphrase and was removed from the pool."},
 

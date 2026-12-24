@@ -1,0 +1,85 @@
+# Merge gate. Posts the `auto-merge` commit status on open pull requests and
+# merges one, with a merge commit, once every check on its head commit has
+# passed and a maintainer approved it: an approving review on the head
+# commit, or a bare `/approve` comment from an approver in
+# .github/merge-gate.json written after the head commit and after the first
+# check run on it. A pull request that changes .github/ or the gate gets the
+# status but is merged by a maintainer by hand. Rules: scripts/mergegate/gate.go.
+# Operation: MAINTAINING.md, "Merge gate".
+#
+# Every trigger below runs the default branch's copy of this workflow and of
+# scripts/mergegate, never a pull request's copy. There is deliberately no
+# pull_request_target, and no pull_request_review trigger (that one runs the
+# pull request's copy of the workflow). The job checks out the default branch
+# and never checks out, builds or runs pull request code. The gate's own
+# tests run as merge-gate-self-test in ci.yml.
+name: merge-gate
+
+on:
+  workflow_run:
+    workflows: [ci, security, docs, "check-sep action tests", bench, fixtures]
+    types: [completed]
+  issue_comment:
+    types: [created]
+  # Approving reviews have no trigger that runs the default branch's copy,
+  # so a sweep picks them up.
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number (empty: every open pull request)"
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: merge-gate-${{ github.event.issue.number || github.event.workflow_run.head_sha || inputs.pr || 'sweep' }}
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: "1.27.5"
+  GOTOOLCHAIN: local
+
+jobs:
+  gate:
+    # issue_comment also fires on issues and on every comment; only a pull
+    # request comment that could be /approve is worth a run. The gate checks
+    # the exact body and the author itself.
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request && contains(github.event.comment.body, '/approve'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # merge the pull request
+      pull-requests: write # merge the pull request
+      statuses: write # post the auto-merge status
+      checks: read # read the check runs on the head commit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: decide, post auto-merge, merge
+        env:
+          # MERGE_GATE_TOKEN is optional: a GitHub App or fine-grained token a
+          # maintainer adds so merges trigger the push workflows on main
+          # (merges made with GITHUB_TOKEN do not). Without it, GITHUB_TOKEN.
+          GH_TOKEN: ${{ secrets.MERGE_GATE_TOKEN || github.token }}
+          EVENT: ${{ github.event_name }}
+          COMMENT_PR: ${{ github.event.issue.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_PR: ${{ inputs.pr }}
+        run: |
+          case "$EVENT" in
+            issue_comment) go run ./scripts/mergegate -pr "$COMMENT_PR" ;;
+            workflow_run) go run ./scripts/mergegate -sha "$HEAD_SHA" ;;
+            workflow_dispatch)
+              if [ -n "$INPUT_PR" ]; then go run ./scripts/mergegate -pr "$INPUT_PR"; else go run ./scripts/mergegate -all; fi ;;
+            *) go run ./scripts/mergegate -all ;;
+          esac

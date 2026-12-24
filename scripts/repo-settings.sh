@@ -6,8 +6,12 @@
 #
 # 1. GitHub Pages from GitHub Actions (the docs workflow publishes the site).
 # 2. Branch protection on main: pull requests with 1 approval, required checks
-#    lint, test, fuzz-smoke and build (the exact check names CI reports), no
-#    force-push, no deletion. Admins are included in the protection rules; changes go through PRs.
+#    lint, test, fuzz-smoke, build, merge-gate-self-test (ci.yml),
+#    vulnerability-check, dependency-review, malware-scan (security.yml) and
+#    auto-merge (merge-gate.yml), the exact names CI reports; no force-push,
+#    no deletion. The gate's checks match .github/merge-gate.json. With 1
+#    required approval a bare /approve cannot merge; see MAINTAINING.md,
+#    "Merge gate". Admins are included in the protection rules; changes go through PRs.
 # 3. Repository topics.
 set -euo pipefail
 
@@ -35,7 +39,7 @@ gh api -X PUT "repos/$REPO/branches/main/protection" \
 {
   "required_status_checks": {
     "strict": true,
-    "contexts": ["lint", "test", "fuzz-smoke", "build"]
+    "contexts": ["lint", "test", "fuzz-smoke", "build", "merge-gate-self-test", "vulnerability-check", "dependency-review", "malware-scan", "auto-merge"]
   },
   "enforce_admins": true,
   "required_pull_request_reviews": {
