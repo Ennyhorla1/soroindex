@@ -159,3 +159,23 @@ func TestConfigRequiresSubcommand(t *testing.T) {
 		t.Fatalf("exit %d %q", code, e.String())
 	}
 }
+
+// TestConfigCheckAcceptsAndValidatesSQLitePragmas: serve and sync take the
+// --sqlite-* flags (#394), so a file may set them, and config check rejects
+// an out-of-range value as store.Open would.
+func TestConfigCheckAcceptsAndValidatesSQLitePragmas(t *testing.T) {
+	for _, target := range []string{"serve", "sync"} {
+		t.Run(target+" reports the value", func(t *testing.T) {
+			code, out, errOut := runCfg(t, "--for", target, writeCfg(t, `{"network":"testnet","db":"t.db","sqlite-cache-kib":4096}`))
+			if code != exitOK || !strings.Contains(out, "sqlite-cache-kib") || !strings.Contains(out, "4096") {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+			}
+		})
+		t.Run(target+" rejects an out-of-range value", func(t *testing.T) {
+			code, _, errOut := runCfg(t, "--for", target, writeCfg(t, `{"network":"testnet","db":"t.db","sqlite-cache-kib":-5}`))
+			if code == exitOK || !strings.Contains(errOut, "pragma") {
+				t.Fatalf("exit %d, stderr %q", code, errOut)
+			}
+		})
+	}
+}

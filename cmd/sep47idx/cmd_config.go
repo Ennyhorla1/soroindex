@@ -44,8 +44,17 @@ type effectiveConfig struct {
 	Networks []networkConf  `json:"networks"`
 	RPC      rpcConf        `json:"rpc"`
 	Limits   *config.Limits `json:"limits,omitempty"`
+	SQLite   sqliteConf     `json:"sqlite"`
 	Serve    *serveConf     `json:"serve,omitempty"`
 	Sync     *syncConf      `json:"sync,omitempty"`
+}
+
+// sqliteConf is the effective --sqlite-* tuning (#394), defaults filled in.
+type sqliteConf struct {
+	CacheKiB          int    `json:"cache_kib"`
+	MmapMiB           int    `json:"mmap_mib"`
+	BusyTimeout       string `json:"busy_timeout"`
+	WALAutocheckpoint int    `json:"wal_autocheckpoint"`
 }
 
 type networkConf struct {
@@ -151,6 +160,9 @@ func checkConfig(path, target string) (effectiveConfig, error) {
 	resolve := config.RegisterCommon(fs)
 	eff := effectiveConfig{File: path, For: target}
 	var limits func() (config.Limits, error)
+	// serve and sync both take the --sqlite-* flags (#394), so a file may
+	// set them for either.
+	pragmas := registerPragmaFlags(fs)
 	var sv serveFlags
 	var sy syncFlags
 	switch target {
@@ -169,6 +181,13 @@ func checkConfig(path, target string) (effectiveConfig, error) {
 	if err != nil {
 		return eff, err
 	}
+	// Checked as store.Open checks them, before anything is opened.
+	p := pragmas()
+	if err := p.Validate(); err != nil {
+		return eff, err
+	}
+	p = p.WithDefaults()
+	eff.SQLite = sqliteConf{CacheKiB: p.CacheSizeKiB, MmapMiB: p.MmapSizeMiB, BusyTimeout: p.BusyTimeout.String(), WALAutocheckpoint: p.WALAutocheckpoint}
 	eff.RPC = rpcConf{Timeout: cfg.RPCTimeout.String(), Concurrency: cfg.Concurrency, HeaderName: cfg.RPCHeaderName}
 	if cfg.RPCHeaderValue != "" {
 		eff.RPC.HeaderValue = redacted
@@ -278,6 +297,10 @@ func (e effectiveConfig) text() string {
 	if l := e.Limits; l != nil {
 		line("limits", l.String())
 	}
+	line("sqlite-cache-kib", e.SQLite.CacheKiB)
+	line("sqlite-mmap-mib", e.SQLite.MmapMiB)
+	line("sqlite-busy-timeout", e.SQLite.BusyTimeout)
+	line("sqlite-wal-autocheckpoint", e.SQLite.WALAutocheckpoint)
 	if s := e.Serve; s != nil {
 		line("addr", s.Addr)
 		line("rate-limit", s.RateLimit)
