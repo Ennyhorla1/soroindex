@@ -1,0 +1,17 @@
+{
+  "name": "soroindex",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  "workspaceFolder": "/workspaces/soroindex",
+  "remoteEnv": {
+    "GOPROXY": "https://proxy.golang.org,direct"
+  },
+  "postCreateCommand": "go mod download",
+  "customizations": {
+    "vscode": {
+      "extensions": ["golang.go"]
+    }
+  }
+}

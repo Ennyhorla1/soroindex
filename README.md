@@ -32,7 +32,7 @@ Almost no contract declares what it implements yet. So this project leads with t
 
 ## Compatibility
 
-This project follows a deprecation policy for the `/v1` HTTP API. See [/v1 compatibility and deprecation policy](api_deprecation.md) for details on allowed and breaking changes, deprecation announcements, and the minimum notice period.
+This project follows a deprecation policy for the `/v1` HTTP API. See [/v1 compatibility and deprecation policy](docs/api_deprecation.md) for details on allowed and breaking changes, deprecation announcements, and the minimum notice period.
 
 ## Quick start
 

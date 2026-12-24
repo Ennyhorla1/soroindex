@@ -118,9 +118,22 @@ api-reference:
 	$(GO) run ./scripts/apiref
 
 ## rules-check: validate every rules/sep-*.json and rules/history/*.json against rules/schema.json
+## Uses pipx when installed; otherwise a virtualenv in build/rules-venv (needs only python3).
 CHECK_JSONSCHEMA_VERSION ?= 0.38.2
+RULES_VENV := build/rules-venv
+RULES_FILES := rules/sep-*.json rules/history/*.json
 rules-check:
-	pipx run --spec check-jsonschema==$(CHECK_JSONSCHEMA_VERSION) check-jsonschema --schemafile rules/schema.json rules/sep-*.json rules/history/*.json
+	@if command -v pipx >/dev/null 2>&1; then \
+		pipx run --spec check-jsonschema==$(CHECK_JSONSCHEMA_VERSION) check-jsonschema --schemafile rules/schema.json $(RULES_FILES); \
+	else \
+		command -v python3 >/dev/null 2>&1 || { echo "rules-check: neither pipx nor python3 is installed; install python3 (3.9 or newer) and run make rules-check again" >&2; exit 1; }; \
+		if [ ! -x $(RULES_VENV)/bin/check-jsonschema ] || [ "$$($(RULES_VENV)/bin/pip show check-jsonschema 2>/dev/null | sed -n 's/^Version: //p')" != "$(CHECK_JSONSCHEMA_VERSION)" ]; then \
+			echo "rules-check: pipx not found, creating $(RULES_VENV) with check-jsonschema==$(CHECK_JSONSCHEMA_VERSION)"; \
+			python3 -m venv $(RULES_VENV) || { echo "rules-check: python3 -m venv failed; on Debian or Ubuntu install the python3-venv package" >&2; exit 1; }; \
+			$(RULES_VENV)/bin/pip install --quiet check-jsonschema==$(CHECK_JSONSCHEMA_VERSION) || { echo "rules-check: could not install check-jsonschema==$(CHECK_JSONSCHEMA_VERSION); check your network or pip index" >&2; exit 1; }; \
+		fi; \
+		$(RULES_VENV)/bin/check-jsonschema --schemafile rules/schema.json $(RULES_FILES); \
+	fi
 
 ## gofmt: fail if go source files are not gofmt'd
 gofmt:

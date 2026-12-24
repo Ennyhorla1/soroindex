@@ -24,6 +24,8 @@ on:
       - "mkdocs.yml"
       - "report/ADOPTION.md"
       - "CONTRIBUTING.md"
+      - "README.md"
+      - ".lychee.toml"
       - ".github/workflows/docs.yml"
       # The tutorial's offline outputs come from this code and data.
       - "cmd/**"
@@ -42,6 +44,8 @@ on:
       - "mkdocs.yml"
       - "report/ADOPTION.md"
       - "CONTRIBUTING.md"
+      - "README.md"
+      - ".lychee.toml"
       - ".github/workflows/docs.yml"
       # The tutorial's offline outputs come from this code and data.
       - "cmd/**"
@@ -54,6 +58,10 @@ on:
       - "scripts/check_tutorial.py"
       - "go.mod"
       - "go.sum"
+  schedule:
+    # Nightly external link check (the external-links job). Builds and
+    # deploys never run from the schedule.
+    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       tag:
@@ -68,6 +76,8 @@ env:
   GO_VERSION: "1.27.5"
   # Stop setup-go from auto-switching toolchains: use exactly GO_VERSION.
   GOTOOLCHAIN: local
+  # The lychee binary the pinned action downloads.
+  LYCHEE_VERSION: "v0.24.2"
 
 # Publishing runs one at a time and is never cancelled half-way, because each
 # run commits to gh-pages. Pull request builds cancel superseded runs.
@@ -86,11 +96,28 @@ jobs:
           python-version: "3.13"
       - run: pip install -r docs/requirements.txt
       - run: mkdocs build --strict
+      # Internal links fail the build: every relative link and #fragment in
+      # the built site and in the root Markdown files must resolve. External
+      # links belong to the external-links job, so a slow third-party site
+      # cannot block a pull request.
+      - name: check internal links (built site)
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          lycheeVersion: ${{ env.LYCHEE_VERSION }}
+          fail: true
+          args: --config .lychee.toml --offline --include-fragments --root-dir ${{ github.workspace }}/site site
+      - name: check internal links (root Markdown)
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          lycheeVersion: ${{ env.LYCHEE_VERSION }}
+          fail: true
+          args: --config .lychee.toml --offline --include-fragments README.md CONTRIBUTING.md MAINTAINING.md SECURITY.md CODE_OF_CONDUCT.md report/ADOPTION.md
+
 
   # Reruns every offline step of docs/tutorial_sep41.md and docs/cookbook.md against the fixture
   # network (scripts/tutorialrpc) and fails if any output changed (#310).
   tutorial:
-    if: github.event_name != 'workflow_dispatch' && github.ref_type != 'tag'
+    if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' && github.ref_type != 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,7 +129,7 @@ jobs:
       - run: python3 scripts/check_tutorial.py docs/cookbook.md
 
   publish:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: write # mike commits to the gh-pages branch, never to main
@@ -181,6 +208,17 @@ jobs:
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/site
+
+  external-links:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          lycheeVersion: ${{ env.LYCHEE_VERSION }}
+          fail: true
+          args: --config .lychee.toml --no-progress docs README.md CONTRIBUTING.md MAINTAINING.md SECURITY.md CODE_OF_CONDUCT.md report/ADOPTION.md
 
   deploy:
     needs: publish

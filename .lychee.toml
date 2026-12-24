@@ -1,0 +1,14 @@
+# Link check for .github/workflows/docs.yml (lychee, version pinned there).
+# Internal links run with --offline on every docs build; external links run
+# nightly. Retries and a timeout keep one slow third-party site from failing
+# the run for the wrong reason.
+max_retries = 3
+retry_wait_time = 5
+timeout = 30
+max_concurrency = 8
+accept = ["200..=299", "429"]
+exclude_path = ["docs/archive", "404\\.html"]
+exclude = [
+  "^http://localhost",
+  "^http://127\\.0\\.0\\.1",
+]
