@@ -10,7 +10,7 @@
     "malware-scan",
     "merge-gate-self-test"
   ],
-  "advisory_checks": [],
+  "advisory_checks": ["test-macos"],
   "ignored_checks": ["gate"],
   "protected_paths": [".github/", "scripts/mergegate/"],
   "trusted_app": "github-actions"

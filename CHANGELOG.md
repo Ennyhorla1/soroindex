@@ -10,6 +10,7 @@
   `.github/` or the gate are never merged automatically. No
   `pull_request_target`. CI gains `merge-gate-self-test`, and `security` gains
   `malware-scan` (ClamAV, with a retrying install and signature download).
+  `test-macos` still runs on every pull request but never blocks the gate.
   See MAINTAINING.md, "Merge gate".
 - `sync` no longer stops when a load-balanced RPC routes `getLedgers` to a
   node a ledger or two behind the one that answered `getLatestLedger`. The

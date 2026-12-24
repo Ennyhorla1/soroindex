@@ -197,7 +197,9 @@ open pull request and merges one, with a merge commit, when both hold:
 - **Every check passed.** Each check in `required_checks` of
   `.github/merge-gate.json` ran on the head commit as a GitHub Actions check run
   and succeeded, and no other check run failed, was cancelled or is still
-  running. Checks in `advisory_checks` never block (the list starts empty).
+  running. Checks in `advisory_checks` run but never block, whatever their
+  result: `test-macos` is one, because the hosted macOS runners are often not
+  available and the job is cancelled with no steps run.
 - **An approver approved.** Either an approving review on the head commit from a
   login in `approvers`, or a comment whose whole body is `/approve` from one of
   them, written after the head commit's committer date **and** after the first
