@@ -555,59 +555,59 @@ func TestDecodeSpecErrors(t *testing.T) {
 }
 
 func TestEvents(t *testing.T) {
+	param := func(name, typ, location string) EventParam {
+		return EventParam{Name: name, Type: typ, Location: location}
+	}
+	fullEvents := []EventSig{
+		{Name: "Burn", PrefixTopics: []string{"burn"}, Params: []EventParam{param("from", "Address", "topic"), param("amount", "i128", "data")}, Format: "single-value", Topics: []string{"Address"}, Data: []string{"i128"}},
+		{Name: "Mint", PrefixTopics: []string{"mint"}, Params: []EventParam{param("to", "Address", "topic"), param("to_muxed_id", "Option<u64>", "data"), param("amount", "i128", "data")}, Format: "map", Topics: []string{"Address"}, Data: []string{"Option<u64>", "i128"}},
+		{Name: "Approve", PrefixTopics: []string{"approve"}, Params: []EventParam{param("from", "Address", "topic"), param("spender", "Address", "topic"), param("amount", "i128", "data"), param("live_until_ledger", "u32", "data")}, Format: "vec", Topics: []string{"Address", "Address"}, Data: []string{"i128", "u32"}},
+		{Name: "Transfer", PrefixTopics: []string{"transfer"}, Params: []EventParam{param("from", "Address", "topic"), param("to", "Address", "topic"), param("to_muxed_id", "Option<u64>", "data"), param("amount", "i128", "data")}, Format: "map", Topics: []string{"Address", "Address"}, Data: []string{"Option<u64>", "i128"}},
+	}
+	tests := []struct {
+		fixture string
+		want    []EventSig
+	}{
+		{fixture: "token_full_sep.wasm", want: fullEvents},
+		{fixture: "token_full_legacy.wasm", want: fullEvents},
+		{fixture: "token_partial.wasm", want: fullEvents[1:]},
+		{fixture: "not_token.wasm"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.fixture+" returns event entries in spec order", func(t *testing.T) {
+			spec, err := DecodeSpec(fixtureSection(t, tt.fixture, SectionSpec), DefaultLimits())
+			if err != nil {
+				t.Fatalf("DecodeSpec: %v", err)
+			}
+			if got := Events(spec); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("Events = %#v\nwant     %#v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestTruncatedEventSpecIsRejected(t *testing.T) {
 	spec, err := DecodeSpec(fixtureSection(t, "token_full_sep.wasm", SectionSpec), DefaultLimits())
 	if err != nil {
-		t.Fatalf("DecodeSpec: %v", err)
+		t.Fatal(err)
 	}
-	events := Events(spec)
-	if len(events) != 4 {
-		t.Fatalf("expected 4 events, got %d", len(events))
-	}
-	expected := []struct {
-		name   string
-		prefix []string
-		topics []string
-		data   []string
-		format string
-	}{
-		{"Burn", []string{"burn"}, []string{"Address"}, []string{"i128"}, "single-value"},
-		{"Mint", []string{"mint"}, []string{"Address"}, []string{"Option<u64>", "i128"}, "map"},
-		{"Approve", []string{"approve"}, []string{"Address", "Address"}, []string{"i128", "u32"}, "vec"},
-		{"Transfer", []string{"transfer"}, []string{"Address", "Address"}, []string{"Option<u64>", "i128"}, "map"},
-	}
-	for i, exp := range expected {
-		got := events[i]
-		if got.Name != exp.name {
-			t.Errorf("[%d] Name = %q, want %q", i, got.Name, exp.name)
-		}
-		if !reflect.DeepEqual(got.PrefixTopics, exp.prefix) {
-			t.Errorf("[%d] PrefixTopics = %v, want %v", i, got.PrefixTopics, exp.prefix)
-		}
-		if !reflect.DeepEqual(got.Topics, exp.topics) {
-			t.Errorf("[%d] Topics = %v, want %v", i, got.Topics, exp.topics)
-		}
-		if !reflect.DeepEqual(got.Data, exp.data) {
-			t.Errorf("[%d] Data = %v, want %v", i, got.Data, exp.data)
-		}
-		if got.Format != exp.format {
-			t.Errorf("[%d] Format = %q, want %q", i, got.Format, exp.format)
+	var event xdr.ScSpecEntry
+	for _, entry := range spec {
+		if entry.Kind == xdr.ScSpecEntryKindScSpecEntryEventV0 {
+			event = entry
+			break
 		}
 	}
-
-	partialSpec, err := DecodeSpec(fixtureSection(t, "token_partial.wasm", SectionSpec), DefaultLimits())
-	if err != nil {
-		t.Fatalf("DecodeSpec partial: %v", err)
+	if event.EventV0 == nil {
+		t.Fatal("fixture has no event entry")
 	}
-	partialEvents := Events(partialSpec)
-	if len(partialEvents) != 3 {
-		t.Fatalf("expected 3 events, got %d", len(partialEvents))
+	var encoded bytes.Buffer
+	if _, err := xdr.Marshal(&encoded, event); err != nil {
+		t.Fatal(err)
 	}
-
-	notTokenSpec, err := DecodeSpec(fixtureSection(t, "not_token.wasm", SectionSpec), DefaultLimits())
-	if err != nil {
-		t.Fatalf("DecodeSpec not_token: %v", err)
-	}
-	if len(Events(notTokenSpec)) != 0 {
-		t.Fatalf("expected 0 events for not_token")
+	for cut := 1; cut < encoded.Len(); cut++ {
+		if _, err := DecodeSpec(encoded.Bytes()[:cut], DefaultLimits()); err == nil {
+			t.Fatalf("DecodeSpec accepted event truncated at byte %d of %d", cut, encoded.Len())
+		}
 	}
 }

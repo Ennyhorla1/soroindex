@@ -151,16 +151,17 @@ func UDTTable(spec []xdr.ScSpecEntry) TypeTable {
 	return table
 }
 
-// EventParam is one event parameter and whether it is published as a topic
-// or in the data payload.
+// EventParam describes one named event parameter, its canonical type, and
+// whether its value is published as a topic or in the data payload.
 type EventParam struct {
 	Name     string `json:"name"`
 	Type     string `json:"type"`
 	Location string `json:"location"`
 }
 
-// EventSig is one event spec entry with its topic and data types in order,
-// the form a rule file's events are matched against.
+// EventSig describes one declared event. Topics and Data are the rendered
+// parameter types split by Location; PrefixTopics are the constant topic
+// values declared by the event.
 type EventSig struct {
 	Name         string       `json:"name"`
 	PrefixTopics []string     `json:"prefix_topics"`
@@ -183,8 +184,9 @@ func formatName(f xdr.ScSpecEventDataFormat) string {
 	}
 }
 
-// Events returns the event entries of a spec in spec order. It reads only
-// the decoded spec, so it is as safe on hostile input as DecodeSpec.
+// Events returns the event entries of a spec in spec order. It reports the
+// declared layout, not whether the contract emits the event. It reads only the
+// decoded spec, so it is as safe on hostile input as DecodeSpec.
 func Events(spec []xdr.ScSpecEntry) []EventSig {
 	var out []EventSig
 	for _, e := range spec {

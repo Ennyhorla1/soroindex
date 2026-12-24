@@ -34,53 +34,24 @@ characters. Invalid input returns 400; absent resources return 404. Unknown
 paths return 404. Collections return 200 with an empty array when nothing matches.
 Errors use `{"error":{"code":"not_found|bad_request|rate_limited|internal","message":"..."}}`.
 
-### Error response examples
+### Error codes and statuses
 
-The examples below were captured against a local `serve` instance
-(`sep47idx serve --network testnet --addr 127.0.0.1:8080 --rate-limit 1`),
-run on 2026-12-18.
+The API uses the following code/status pairs. Examples were captured from
+`go test ./internal/api -run TestDocumentedErrorExamples -v` against fixture
+databases:
 
-**400 — bad contract ID** (input fails strkey validation before any query):
+| Code | HTTP status | When returned | Captured request and response |
+| --- | --- | --- | --- |
+| `not_found` | 404 Not Found | The requested endpoint or contract is absent. | `GET /v2/contracts` → `{"error":{"code":"not_found","message":"endpoint not found"}}` |
+| `bad_request` | 400 Bad Request | A query parameter, identifier, or filter is invalid. | `GET /v1/health?extra=1` → `{"error":{"code":"bad_request","message":"health takes no query parameters"}}` |
+| `bad_request` | 405 Method Not Allowed | The request uses a method other than GET. | `POST /v1/health` → `{"error":{"code":"bad_request","message":"only GET is supported"}}` |
+| `rate_limited` | 429 Too Many Requests | The peer IP exceeds the configured per-minute request limit. | With `--rate-limit 1`, the second `GET /v1/stats` from one IP → `{"error":{"code":"rate_limited","message":"request limit exceeded"}}` |
+| `internal` | 500 Internal Server Error | The index cannot read or encode its own data, or an endpoint fails internally. | `GET /v1/health` with malformed stored sync progress → `{"error":{"code":"internal","message":"invalid sync progress"}}` |
+| `internal` | 503 Service Unavailable | The live ledger tip is unavailable or behind the index. | `GET /v1/health` when the RPC request fails → `{"error":{"code":"internal","message":"latest ledger unavailable"}}` |
 
-```sh
-curl -si 'http://127.0.0.1:8080/v1/contracts/not-a-contract-id'
-```
-
-```
-HTTP/1.1 400 Bad Request
-Content-Type: application/json
-
-{"error":{"code":"bad_request","message":"invalid contract ID: not a valid C-strkey"}}
-```
-
-**404 — unknown contract** (valid strkey, not in the index):
-
-```sh
-curl -si 'http://127.0.0.1:8080/v1/contracts/CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM'
-```
-
-```
-HTTP/1.1 404 Not Found
-Content-Type: application/json
-
-{"error":{"code":"not_found","message":"contract not found"}}
-```
-
-**429 — rate limit exceeded** (server started with `--rate-limit 1`; a second
-request within the same minute triggers the limit):
-
-```sh
-curl -si 'http://127.0.0.1:8080/v1/contracts?implements=41'
-curl -si 'http://127.0.0.1:8080/v1/contracts?implements=41'
-```
-
-```
-HTTP/1.1 429 Too Many Requests
-Content-Type: application/json
-Retry-After: 60
-
-{"error":{"code":"rate_limited","message":"rate limit exceeded; retry after 60s"}}
-```
+Error responses do not expose provider or database details. The `internal` code
+uses both 500 and 503: the status distinguishes an internal processing failure
+from an unavailable dependency.
 
 A server started with one `--db` serves that network. If it is started with
 `--db mainnet=<path>,testnet=<path>`, every endpoint requires
