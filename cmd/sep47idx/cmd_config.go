@@ -230,7 +230,7 @@ func checkConfig(path, target string) (effectiveConfig, error) {
 		if err := sy.validate(fs); err != nil {
 			return eff, err
 		}
-		if *sy.seed != "" || sy.incremental() {
+		if sy.needsRPC() {
 			if err := singleRPC(cfg); err != nil {
 				return eff, err
 			}

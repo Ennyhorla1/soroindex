@@ -76,6 +76,9 @@ func (f syncFlags) validate(fs *flag.FlagSet) error {
 	if *f.stop > 0 && *f.start > 0 && *f.stop < *f.start {
 		return clierr.Newf("bad_request", "--stop-ledger %d must not be less than --start-ledger %d", *f.stop, *f.start)
 	}
+	if *f.refetchFunctions && !*f.recompute {
+		return clierr.Newf("bad_request", "--refetch-functions needs --recompute")
+	}
 	if *f.until > uint64(^uint32(0)) || (*f.until == 0 && wasSet(fs, "until-ledger")) {
 		return clierr.Newf("bad_request", "until-ledger must be 1..4294967295")
 	}
@@ -90,6 +93,12 @@ func (f syncFlags) validate(fs *flag.FlagSet) error {
 		}
 	}
 	return nil
+}
+
+// needsRPC reports whether this run talks to the network: seeding,
+// following ledgers, or re-fetching Wasm analyzed before migration 0002.
+func (f syncFlags) needsRPC() bool {
+	return *f.seed != "" || f.incremental() || *f.refetchFunctions
 }
 
 // incremental reports whether this run follows ledgers, which needs RPC.
@@ -140,9 +149,10 @@ func runSync(args []string, stdout, stderr io.Writer) int {
 	ctx, cancelSig := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancelSig()
 
-	// Recompute alone needs no network; seeding does.
+	// Recompute alone needs no network; seeding, following and
+	// --refetch-functions do.
 	var client ingest.RPC
-	if *seed != "" || incremental {
+	if sf.needsRPC() {
 		if err := cfg.RequireRPC(); err != nil {
 			return fail(stderr, jsonMode, "sync", clierr.Newf("bad_request", "%v", err))
 		}
