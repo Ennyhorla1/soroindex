@@ -44,3 +44,42 @@ jobs:
       # including vulnerable code that is not reachable from the application.
       - name: Review dependency vulnerabilities
         run: govulncheck -C cmd/sep47idx -scan=module -show=verbose
+
+  # Malware scan of every file in the pull request's tree, binary fixtures
+  # included (testdata/wasm). ClamAV's package mirrors and signature CDN
+  # fail or rate-limit CI runners now and then, so both the install and the
+  # signature download retry with backoff instead of failing the check on
+  # the first network error. A failed final attempt still fails the job:
+  # an unscanned tree never passes.
+  malware-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: install ClamAV (retrying)
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends clamav clamav-freshclam; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then echo "::error::ClamAV install failed after 5 attempts"; exit 1; fi
+            echo "install attempt $attempt failed; retrying in $((attempt * 15))s"
+            sleep $((attempt * 15))
+          done
+          clamscan --version
+      - name: download signatures (retrying)
+        run: |
+          sudo systemctl stop clamav-freshclam.service 2>/dev/null || true
+          for attempt in 1 2 3 4 5; do
+            if sudo freshclam --stdout; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then echo "::error::freshclam failed after 5 attempts"; exit 1; fi
+            echo "freshclam attempt $attempt failed; retrying in $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
+      - name: scan the checkout
+        # Exit 0: clean. 1: something found. 2: an error. Both fail the job.
+        run: clamscan --recursive --infected --exclude-dir='^\./\.git$' --max-filesize=100M --max-scansize=400M .
