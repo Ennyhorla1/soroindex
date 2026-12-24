@@ -116,7 +116,7 @@ func NoSpec(r RuleFile) Result {
 		threshold = *r.PartialThreshold
 	}
 	return Result{
-		SEP:                r.SEP,
+SEP:                r.SEP,
 		RulesetVersion:     r.RulesetVersion,
 		EffectiveThreshold: threshold,
 		Status:             StatusNoSpec,
@@ -128,15 +128,6 @@ func NoSpec(r RuleFile) Result {
 		Coverage:           Coverage{},
 	}
 }
-
-// WithRules returns m with every loaded rule file available to `requires`.
-// Without it a rule file that requires another SEP can never match, because
-// the required file counts as not loaded. The command that builds a Matcher
-// from the embedded files must call it.
-func (m Matcher) WithRules(files []RuleFile) Matcher {
-	m.Rulesets = make(map[int]RuleFile, len(files))
-	for _, f := range files {
-		m.Rulesets[f.SEP] = f
 	}
 	return m
 }

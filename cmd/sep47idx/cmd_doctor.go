@@ -165,12 +165,29 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 	if err := cfg.RequireRPC(); err != nil {
 		report.add(doctorCheck{Name: "rpc", Status: doctorFail, Detail: err.Error(),
 			Fix: "pass --rpc-url or set " + config.EnvPrefix + "RPC_URL"})
-	} else if urls := cfg.RPCURLs(); len(urls) > 1 {
+} else if urls := cfg.RPCURLs(); len(urls) > 1 {
 		latest = doctorProviders(ctx, cfg, urls, &report)
 	} else {
 		var c doctorCheck
 		c, latest = doctorProvider(ctx, cfg, cfg.RPCURL, "rpc")
 		report.add(c)
+		if latest != nil {
+			report.add(doctorCheck{Name: "rpc", Status: doctorPass,
+				Detail: fmt.Sprintf("%s serves %s at ledger %d", cfg.RedactedRPCURL(), cfg.Network.Name, *latest)})
+		}
+	}
+	} else {
+} else if urls := cfg.RPCURLs(); len(urls) > 1 {
+		latest = doctorProviders(ctx, cfg, urls, &report)
+	} else {
+		var c doctorCheck
+		c, latest = doctorProvider(ctx, cfg, cfg.RPCURL, "rpc")
+		report.add(c)
+		if latest != nil {
+			report.add(doctorCheck{Name: "rpc", Status: doctorPass,
+				Detail: fmt.Sprintf("%s serves %s at ledger %d", cfg.RedactedRPCURL(), cfg.Network.Name, *latest)})
+		}
+	}
 	}
 
 	switch {
