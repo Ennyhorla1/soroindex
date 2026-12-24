@@ -11,7 +11,7 @@ LDFLAGS   := -s -w -X main.version=$(VERSION)
 
 export CGO_ENABLED := 0
 
-.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs man cli-docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update clean
+.PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs man cli-docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update vuln clean
 .PHONY: all test lint coverage fuzz fuzz-smoke fuzz-nightly build fixtures docs error-catalog data-dictionary api-reference tidy-check rules-check check gofmt bench bench-10m bench-budget bench-budget-update kill-resume clean
 
 all: lint test build
@@ -132,6 +132,12 @@ vet:
 ## tidy-check: fail if go.mod/go.sum are not tidy
 tidy-check:
 	$(GO) mod tidy -diff
+
+## vuln: scan for known vulnerabilities using the same govulncheck version as security.yml
+GOVULNCHECK_VERSION ?= v1.8.0
+vuln:
+	$(GO) install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+	govulncheck ./...
 
 clean:
 	rm -f $(BINARY) $(SEPMETA_BENCH_OUT)

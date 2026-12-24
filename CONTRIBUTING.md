@@ -48,6 +48,7 @@ GOPROXY=https://proxy.golang.org,direct make test
 | `make bench-10m` | The same at 10M claims and 1M contracts (about 4 GB of disk, about an hour; see `docs/query-benchmark.md`) | — |
 | `make bench-budget` | `pkg/sepmeta` benchmarks over every fixture; fails if allocs/op or B/op exceeds `pkg/sepmeta/testdata/alloc-budgets.txt` | `bench-budget` (not required) |
 | `make bench-budget-update` | Rewrites the budgets from a fresh run; say why in the commit body | — |
+| `make vuln` | Installs and runs `govulncheck` at the version pinned in `.github/workflows/security.yml` (`v1.8.0`) against `./...` | `security` |
 
 The docs site is versioned with mike: every push to `main` publishes `dev`, and every release tag publishes its own version, the newest taking the `latest` alias that the site opens on. A release cut before versioned docs is published once with Actions → docs → Run workflow, giving its tag (for example `v0.1.0`). `scripts/docs-publish.sh` does the publishing and runs locally without `--push`.
 
