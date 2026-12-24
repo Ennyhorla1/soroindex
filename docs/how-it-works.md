@@ -78,7 +78,7 @@ recorded originating ledger, such as an entry from before migration 0009 or
 from a seed without a ledger. This avoids inferring the queue's oldest item
 from wall-clock timestamps.
 
-A seeded index resumes with `sync`; `--follow` polls after catching up. An index without a seed needs `--start-ledger`. If its next ledger is older than the RPC retention window, the loop returns an error before applying a batch. It rechecks the latest ledger before reporting `caught_up`.
+A seeded index resumes with `sync`; `--follow` polls after catching up. An index without a seed needs `--start-ledger`. If its next ledger is older than the RPC retention window, the loop returns an error before applying a batch. It rechecks the latest ledger before reporting `caught_up`. Behind a load-balanced RPC, `getLedgers` can reach a node a ledger or two behind the one that reported the tip and be refused with `-32600`; the loop then logs `rpc node behind the tip`, waits a second and rechecks the window, up to five times in a row, and writes nothing in between. A real retention gap is still reported as one.
 
 ### Protocol upgrades
 
