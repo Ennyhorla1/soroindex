@@ -81,10 +81,12 @@ function. That counts toward `ok_count`: a plain SEP-41 token scores 10 of 11 an
 the SEP does not type, so no event is matched.
 
 `internal/match/sep44_test.go` covers a SEP-41 + SEP-44 token (`match`), a SEP-41-only
-token (`partial`), `transfer_memo` alone (`mismatch`) and a wrong memo type. Those tests
-build the function lists in Go. No golden Wasm fixture is committed for SEP-44, because
-`testdata/wasm` must be byte-identical to the pinned Docker build
-(`scripts/build-fixtures.sh`) and that build could not be run when this file was added.
+token (`partial`), `transfer_memo` alone (`mismatch`) and a wrong memo type with function
+lists built in Go, and runs the rule file on three golden Wasm files: `token_memo_sep44.wasm`
+(`testdata/contracts/token_memo_sep44`: SEP-41 plus `transfer_memo`, declaring `sep=41,44`;
+`match`), `token_full_sep.wasm` (SEP-41 only; `partial`, `transfer_memo` missing) and
+`token_partial.wasm` (`partial`, `burn`, `burn_from` and `transfer_memo` missing).
+`token_memo_sep44.wasm` is built by `scripts/build-fixtures.sh` like the other fixtures.
 
 ## Check a rule file before sending it
 

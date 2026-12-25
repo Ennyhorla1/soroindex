@@ -15,8 +15,8 @@ func memoToken() []sepmeta.FnSig {
 
 // TestSEP44 covers the three contracts the rule file has to tell apart: one
 // that implements SEP-41 and SEP-44, one that implements only part of them,
-// and a SEP-41 token without transfer_memo. They are built from signatures
-// because no golden Wasm fixture is committed for SEP-44.
+// and a SEP-41 token without transfer_memo. They are built from signatures;
+// TestSEP44Fixtures runs the same three cases on golden Wasm.
 func TestSEP44(t *testing.T) {
 	rf := loadRule(t, 44)
 	if !slices.Equal(rf.Requires, []int{41}) {
@@ -58,4 +58,36 @@ func TestSEP44(t *testing.T) {
 			t.Errorf("SEP-41 against a memo token = %s", res.Status)
 		}
 	})
+}
+
+// TestSEP44Fixtures runs the rule file on the golden Wasm built from
+// testdata/contracts: token_memo_sep44 (SEP-41 plus transfer_memo, declaring
+// sep=41,44), token_full_sep (SEP-41 only) and token_partial (SEP-41 without
+// burn and burn_from, so partial for SEP-41 as well).
+func TestSEP44Fixtures(t *testing.T) {
+	rf := loadRule(t, 44)
+	m := Matcher{}.WithRules([]RuleFile{sep41(t), rf})
+	tests := []struct {
+		fixture     string
+		wantStatus  Status
+		wantOK      int
+		wantMissing []string
+	}{
+		{"token_memo_sep44.wasm", StatusMatch, 11, []string{}},
+		{"token_full_sep.wasm", StatusPartial, 10, []string{"transfer_memo"}},
+		{"token_partial.wasm", StatusPartial, 8, []string{"burn", "burn_from", "transfer_memo"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.fixture, func(t *testing.T) {
+			fns, ok := fixtureFns(t, tc.fixture)
+			if !ok {
+				t.Fatal("fixture has no spec")
+			}
+			res := m.Match(fns, rf)
+			if res.Status != tc.wantStatus || res.OKCount != tc.wantOK || !slices.Equal(res.Missing, tc.wantMissing) {
+				t.Fatalf("got %s ok=%d missing=%v mismatched=%v, want %s ok=%d missing=%v",
+					res.Status, res.OKCount, res.Missing, res.Mismatched, tc.wantStatus, tc.wantOK, tc.wantMissing)
+			}
+		})
+	}
 }

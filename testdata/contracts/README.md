@@ -95,6 +95,7 @@ matched the digest GitHub publishes for the v30.0.1 asset.
 | `token_full_sep.wasm` | `token_full_sep/` | All 10 SEP-41 functions, `transfer.to: MuxedAddress`; `sep=41`. A working token for testnet and soroban-guard. |
 | `token_full_legacy.wasm` | `token_full_legacy/` | All 10 SEP-41 functions, `transfer.to: Address`; no `sep` meta. |
 | `token_partial.wasm` | `token_partial/` | No `burn` or `burn_from`; `sep=41`. Uses the same storage as `token_full_sep`, so a deployed `token_full_sep` can upgrade to it. |
+| `token_memo_sep44.wasm` | `token_memo_sep44/` | `token_full_sep` plus `transfer_memo(from, to, amount, memo: u64)`; `sep=41,44`. The fixture for `rules/sep-0044.json`. |
 | `not_token.wasm` | `not_token/` | `hello`, `add`, `version`; `sep=41` (a false claim). |
 | `multi_sep.wasm` | `multi_sep/` | `contractmeta!` in two modules: `sep=41` and `sep=40`, as two meta entries. |
 | `no_meta.wasm` | `no_meta/` | Source declares `sep=41`; the script then removes the whole `contractmetav0` section. Spec intact (`ping`). |
