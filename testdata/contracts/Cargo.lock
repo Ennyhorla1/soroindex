@@ -1916,6 +1916,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "token_memo_sep44"
+version = "0.1.0"
+dependencies = [
+ "common",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "token_partial"
 version = "0.1.0"
 dependencies = [

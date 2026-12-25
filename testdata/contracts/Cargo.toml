@@ -7,6 +7,7 @@ members = [
     "token_full_sep",
     "token_full_legacy",
     "token_partial",
+    "token_memo_sep44",
     "not_token",
     "multi_sep",
     "no_meta",
