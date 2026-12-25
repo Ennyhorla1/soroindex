@@ -13,6 +13,7 @@ BenchmarkDecodeMeta/oracle_sep40	44	1620
 BenchmarkDecodeMeta/token_duplicate_fn	44	1620
 BenchmarkDecodeMeta/token_full_legacy	36	1276
 BenchmarkDecodeMeta/token_full_sep	44	1620
+BenchmarkDecodeMeta/token_memo_sep44	44	1637
 BenchmarkDecodeMeta/token_partial	44	1620
 BenchmarkDecodeMeta/token_renamed_params	44	1620
 BenchmarkDecodeMeta/token_swapped_args	44	1620
@@ -29,6 +30,7 @@ BenchmarkDecodeSpec/oracle_sep40	194	10860
 BenchmarkDecodeSpec/token_duplicate_fn	197	11229
 BenchmarkDecodeSpec/token_full_legacy	241	13288
 BenchmarkDecodeSpec/token_full_sep	241	13288
+BenchmarkDecodeSpec/token_memo_sep44	258	16298
 BenchmarkDecodeSpec/token_partial	203	11564
 BenchmarkDecodeSpec/token_renamed_params	187	10842
 BenchmarkDecodeSpec/token_swapped_args	190	10948
@@ -45,6 +47,7 @@ BenchmarkFunctions/oracle_sep40	42	3124
 BenchmarkFunctions/token_duplicate_fn	32	3063
 BenchmarkFunctions/token_full_legacy	38	3239
 BenchmarkFunctions/token_full_sep	38	3239
+BenchmarkFunctions/token_memo_sep44	41	3362
 BenchmarkFunctions/token_partial	32	3063
 BenchmarkFunctions/token_renamed_params	30	3028
 BenchmarkFunctions/token_swapped_args	30	3028
@@ -60,6 +63,7 @@ BenchmarkParseSEP47/oracle_sep40	5	136
 BenchmarkParseSEP47/token_duplicate_fn	5	136
 BenchmarkParseSEP47/token_full_legacy	2	64
 BenchmarkParseSEP47/token_full_sep	5	136
+BenchmarkParseSEP47/token_memo_sep44	7	264
 BenchmarkParseSEP47/token_partial	5	136
 BenchmarkParseSEP47/token_renamed_params	5	136
 BenchmarkParseSEP47/token_swapped_args	5	136
@@ -76,6 +80,7 @@ BenchmarkReadCustomSections/oracle_sep40	10	2992
 BenchmarkReadCustomSections/token_duplicate_fn	10	2429
 BenchmarkReadCustomSections/token_full_legacy	10	2940
 BenchmarkReadCustomSections/token_full_sep	10	2992
+BenchmarkReadCustomSections/token_memo_sep44	10	2992
 BenchmarkReadCustomSections/token_partial	10	2570
 BenchmarkReadCustomSections/token_renamed_params	10	2429
 BenchmarkReadCustomSections/token_swapped_args	10	2570
@@ -93,6 +98,7 @@ BenchmarkReadCustomSectionsAt/oracle_sep40	13	3045
 BenchmarkReadCustomSectionsAt/token_duplicate_fn	13	2482
 BenchmarkReadCustomSectionsAt/token_full_legacy	13	2992
 BenchmarkReadCustomSectionsAt/token_full_sep	13	3045
+BenchmarkReadCustomSectionsAt/token_memo_sep44	13	3045
 BenchmarkReadCustomSectionsAt/token_partial	13	2623
 BenchmarkReadCustomSectionsAt/token_renamed_params	13	2482
 BenchmarkReadCustomSectionsAt/token_swapped_args	13	2623
