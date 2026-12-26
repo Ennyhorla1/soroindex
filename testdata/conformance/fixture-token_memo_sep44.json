@@ -1,0 +1,237 @@
+{
+  "input": {
+    "kind": "fixture",
+    "name": "token_memo_sep44",
+    "wasm_sha256": "a1fc83d7774da8574490cbb9df0952286c3eab2e4cd89e9634e99d9965967815"
+  },
+  "py_stellar_sdk": {
+    "items": [
+      [
+        "sep",
+        "41,44"
+      ],
+      [
+        "rsver",
+        "1.98.1"
+      ],
+      [
+        "rssdkver",
+        "28.0.0#48d506712f964094d14176e2f0b02afcd1054567"
+      ],
+      [
+        "rssdk_spec_shaking",
+        "2"
+      ],
+      [
+        "cliver",
+        "28.0.0#300aaf69ab100536678bdb641428b06f06b318ea"
+      ]
+    ],
+    "ok": true,
+    "parts": [
+      [
+        {
+          "lenient": {
+            "ok": true,
+            "seps": [
+              41
+            ]
+          },
+          "part": "41",
+          "strict": {
+            "ok": true,
+            "seps": [
+              41
+            ]
+          }
+        },
+        {
+          "lenient": {
+            "ok": true,
+            "seps": [
+              44
+            ]
+          },
+          "part": "44",
+          "strict": {
+            "ok": true,
+            "seps": [
+              44
+            ]
+          }
+        }
+      ]
+    ],
+    "supported_seps": {
+      "ok": true,
+      "seps": [
+        41,
+        44
+      ]
+    },
+    "supported_seps_strict": {
+      "ok": true,
+      "seps": [
+        41,
+        44
+      ]
+    }
+  },
+  "stellar_cli": {
+    "interface": {
+      "functions": [
+        {
+          "inputs": [
+            "address",
+            "i128"
+          ],
+          "name": "burn",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "address",
+            "i128"
+          ],
+          "name": "mint",
+          "outputs": []
+        },
+        {
+          "inputs": [],
+          "name": "name",
+          "outputs": [
+            "string"
+          ]
+        },
+        {
+          "inputs": [],
+          "name": "symbol",
+          "outputs": [
+            "string"
+          ]
+        },
+        {
+          "inputs": [
+            "address",
+            "address",
+            "i128",
+            "u32"
+          ],
+          "name": "approve",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "address"
+          ],
+          "name": "balance",
+          "outputs": [
+            "i128"
+          ]
+        },
+        {
+          "inputs": [
+            {
+              "bytes_n": {
+                "n": 32
+              }
+            }
+          ],
+          "name": "upgrade",
+          "outputs": []
+        },
+        {
+          "inputs": [],
+          "name": "decimals",
+          "outputs": [
+            "u32"
+          ]
+        },
+        {
+          "inputs": [
+            "address",
+            "muxed_address",
+            "i128"
+          ],
+          "name": "transfer",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "address",
+            "address"
+          ],
+          "name": "allowance",
+          "outputs": [
+            "i128"
+          ]
+        },
+        {
+          "inputs": [
+            "address",
+            "address",
+            "i128"
+          ],
+          "name": "burn_from",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "address",
+            "u32",
+            "string",
+            "string"
+          ],
+          "name": "__constructor",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "address",
+            "address",
+            "address",
+            "i128"
+          ],
+          "name": "transfer_from",
+          "outputs": []
+        },
+        {
+          "inputs": [
+            "address",
+            "address",
+            "i128",
+            "u64"
+          ],
+          "name": "transfer_memo",
+          "outputs": []
+        }
+      ],
+      "ok": true
+    },
+    "meta": {
+      "entries": [
+        [
+          "sep",
+          "41,44"
+        ],
+        [
+          "rsver",
+          "1.98.1"
+        ],
+        [
+          "rssdkver",
+          "28.0.0#48d506712f964094d14176e2f0b02afcd1054567"
+        ],
+        [
+          "rssdk_spec_shaking",
+          "2"
+        ],
+        [
+          "cliver",
+          "28.0.0#300aaf69ab100536678bdb641428b06f06b318ea"
+        ]
+      ],
+      "ok": true
+    }
+  }
+}
